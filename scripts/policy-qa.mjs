@@ -166,7 +166,8 @@ try {
       return {
         siteHeader: vis("body > header"), siteFooter: vis("body > footer"), pip: vis('[data-testid="policy-pip"]'), toc: vis("aside nav") || vis('[data-testid="policy-contents-mobile"]'),
         h1: lum(getComputedStyle(document.querySelector(".policy-doc h1")).color), body: lum(getComputedStyle(document.querySelector(".policy-doc .prose-pf p:not(.policy-note)")).color),
-        address: [...document.querySelectorAll(".policy-doc header p")].some((p) => getComputedStyle(p).display !== "none" && /pixfortech\.com|localhost/.test(p.textContent)),
+        // The printed copy names where it came from: the site's own address plus this path.
+        address: [...document.querySelectorAll(".policy-doc header p")].some((p) => getComputedStyle(p).display !== "none" && /\S+\.\S+\/(workplace|vaccination)-policy$|localhost:\d+\/(workplace|vaccination)-policy$/.test(p.textContent.trim())),
       };
     });
     ok(`${tag}: print hides site chrome, PiP and contents, prints dark text and the page address`, !pr.siteHeader && !pr.siteFooter && !pr.pip && !pr.toc && pr.h1 < 80 && pr.body < 80 && pr.address, JSON.stringify(pr));
