@@ -8,6 +8,8 @@ type PageMeta = {
   type?: "website" | "article";
   publishedTime?: string;
   noIndex?: boolean;
+  /** Use `title` verbatim instead of appending the site name through the layout template. */
+  absoluteTitle?: boolean;
 };
 
 export function absoluteUrl(path: string): string {
@@ -15,10 +17,10 @@ export function absoluteUrl(path: string): string {
 }
 
 /** Builds consistent page metadata with canonical, Open Graph and Twitter cards. */
-export function pageMetadata({ title, description, path, type = "website", publishedTime, noIndex }: PageMeta): Metadata {
+export function pageMetadata({ title, description, path, type = "website", publishedTime, noIndex, absoluteTitle }: PageMeta): Metadata {
   const url = absoluteUrl(path);
   return {
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: { canonical: url },
     robots: noIndex ? { index: false, follow: false } : undefined,

@@ -839,3 +839,23 @@ body > header { z-index: 50; }
 @keyframes pf-tpip-tap { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg) translateY(1px); } }
 @keyframes pf-tpip-carry { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(20deg); } }
 @media (prefers-reduced-motion: reduce) { .pf-tpip { display: none; } }
+
+/* Policy documents print as plain documents: no site chrome, no PiP, dark text on paper. */
+@media print {
+  @page { margin: 18mm 16mm; }
+  body:has(.policy-doc) { background: #fff !important; color: #111 !important; }
+  body:has(.policy-doc)::before, body:has(.policy-doc)::after { display: none !important; }
+  body:has(.policy-doc) > :not(main) { display: none !important; }
+  .policy-doc aside, .policy-doc details, .policy-doc [data-testid="policy-pip"] { display: none !important; }
+  .policy-doc, .policy-doc * { color: #111 !important; background: transparent !important; box-shadow: none !important; text-shadow: none !important; border-color: #c8c8c8 !important; }
+  .policy-doc .text-forge-400, .policy-doc .policy-note { color: #b8401a !important; }
+  .policy-doc .policy-note { border-color: #b8401a !important; }
+  .policy-doc .prose-pf ul li::before { background: #111 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .policy-doc h1 { font-size: 26pt; line-height: 1.1; }
+  .policy-doc .lead { font-size: 12pt; }
+  .policy-doc .prose-pf { font-size: 10.5pt; line-height: 1.55; max-width: none; }
+  .policy-doc .policy-section { margin-top: 18pt; padding-top: 12pt; }
+  .policy-doc h2 { break-after: avoid; }
+  .policy-doc p, .policy-doc li { orphans: 3; widows: 3; }
+  .policy-doc .policy-summary, .policy-doc li { break-inside: avoid; }
+}

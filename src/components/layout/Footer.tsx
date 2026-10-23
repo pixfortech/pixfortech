@@ -17,6 +17,8 @@ const socialLabels: Record<string, string> = { linkedin: "LinkedIn", instagram: 
 const legal = [
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
+  { href: "/workplace-policy", label: "Workplace Policy" },
+  { href: "/vaccination-policy", label: "Vaccination Policy" },
 ];
 
 export function Footer() {

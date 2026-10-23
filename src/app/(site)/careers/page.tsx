@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PipScene } from "@/pixel/scenes/PipScene";
@@ -28,6 +29,11 @@ export default function CareersPage() {
               <Reveal><Eyebrow number="01" className="mb-5">How we work</Eyebrow></Reveal>
               <Reveal delay={0.05}><h2 id="values-heading" className="h2">What it is like here.</h2></Reveal>
               <Reveal delay={0.1}><p className="mt-5 text-bone-400 max-w-prose">{careersIntro.body[1]}</p></Reveal>
+              <Reveal delay={0.12}>
+                <p className="mt-6 text-small">
+                  <Link href="/workplace-policy" className="link-line text-bone-50" data-testid="careers-workplace-policy">Read our Remote Workplace Policy →</Link>
+                </p>
+              </Reveal>
             </div>
             <ul className="grid gap-px border border-line bg-line rounded-md overflow-hidden sm:grid-cols-2 lg:col-span-7 lg:col-start-6">
               {careersIntro.values.map((v, i) => (

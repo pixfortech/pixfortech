@@ -34,6 +34,9 @@ export const routeThemes: Record<string, PixelTheme> = {
   "/contact": v({ behaviour: "converge", density: 0.5, speed: 0.6, transitionStyle: "rise" }),
   "/privacy": v({ behaviour: "minimal", density: 0.2, speed: 0.2, transitionStyle: "sweep", geometry: "dot" }),
   "/terms": v({ behaviour: "minimal", density: 0.2, speed: 0.2, transitionStyle: "sweep", geometry: "dot" }),
+  // Policy documents: reading first, so the same near-still weather as the legal pages.
+  "/workplace-policy": v({ behaviour: "minimal", density: 0.15, speed: 0.2, transitionStyle: "sweep", geometry: "dot" }),
+  "/vaccination-policy": v({ behaviour: "minimal", density: 0.15, speed: 0.2, transitionStyle: "sweep", geometry: "dot" }),
   "/404": v({ behaviour: "escape", density: 0.7, speed: 1.2, transitionStyle: "scatter", accent: "#8b96ff" }),
 };
 
