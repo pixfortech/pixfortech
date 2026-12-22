@@ -8,17 +8,17 @@ import { listConversations } from "@/server/services/messages";
 import { listActivity } from "@/server/services/activity";
 import { accessibleProjectIds } from "@/server/services/access";
 import { listMilestones } from "@/server/services/projects";
-import { AppButton, Card, CardHeader, PageTitle, Stat, Badge, fmtDate, humanise, statusTone } from "@/components/app/primitives";
+import { AppButton, Card, CardHeader, PageTitle, Progress, Stat, Badge, fmtDate, humanise, statusTone } from "@/components/app/primitives";
 import { ProjectCards, RequestList } from "@/components/workspace/lists";
-import { ActivityFeed } from "@/components/workspace/ActivityFeed";
+import { LiveActivity } from "@/components/workspace/LiveActivity";
 import { FileList } from "@/components/workspace/FileList";
 
 export default async function PortalHome() {
   const user = await requirePageUser("/portal");
   const [projects, requests, approvals, files, conversations, ids] = await Promise.all([
-    (await listProjects(user)), (await listRequests(user, { open: true })), (await listApprovals(user, { status: "pending" })), (await listFiles(user)), (await listConversations(user)), (await accessibleProjectIds(user)),
+    listProjects(user), listRequests(user, { open: true }), listApprovals(user, { status: "pending" }), listFiles(user), listConversations(user), accessibleProjectIds(user),
   ]);
-  const activity = (await listActivity(user, { projectIds: ids, limit: 10 }));
+  const activity = await listActivity(user, { projectIds: ids, limit: 10 });
   const active = projects.filter((p) => !["completed", "on_hold"].includes(p.status));
   const overall = active.length ? Math.round(active.reduce((s, p) => s + p.progress, 0) / active.length) : 0;
   const milestoneLists = await Promise.all(active.slice(0, 6).map((p) => listMilestones(user, p.id).then((ms) => ms.map((m) => ({ ...m, project: p })))));
@@ -29,14 +29,29 @@ export default async function PortalHome() {
   const first = user.name.split(" ")[0];
 
   return (
-    <div>
-      <PageTitle eyebrow="Client portal" title={`Welcome back, ${first}.`} description={active.length ? `${active.length} active project${active.length > 1 ? "s" : ""}, ${overall}% through on average.` : "Your projects will appear here once the team sets them up."} actions={<><AppButton href="/portal/requests/new">Request a change</AppButton><AppButton variant="secondary" href="/portal/messages">Send a message</AppButton></>} />
+    <div data-role={user.role}>
+      <PageTitle eyebrow="Client portal" title={`Welcome back, ${first}.`} description={active.length ? `${active.length} active project${active.length > 1 ? "s" : ""}, ${overall}% through on average. Live updates arrive automatically.` : "Your projects will appear here once the team sets them up."} actions={<><AppButton href="/portal/requests/new">Request a change</AppButton><AppButton variant="secondary" href="/portal/messages">Send a message</AppButton></>} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Active projects" value={active.length} hint={`${overall}% average progress`} href="/portal/projects" />
         <Stat label="Awaiting your action" value={awaitingYou.length + approvals.length} tone={awaitingYou.length + approvals.length ? "hot" : "default"} hint={`${approvals.length} approval${approvals.length === 1 ? "" : "s"}, ${awaitingYou.length} request${awaitingYou.length === 1 ? "" : "s"}`} href="/portal/approvals" />
         <Stat label="Open requests" value={requests.length} href="/portal/requests" />
         <Stat label="Unread messages" value={unread} tone={unread ? "hot" : "default"} href="/portal/messages" />
       </div>
+
+      <section aria-label="Quick actions" className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-ink-850/70 px-4 py-3">
+        <div className="flex flex-wrap gap-2">
+          <AppButton size="sm" href="/portal/requests/new">Request a change</AppButton>
+          <AppButton size="sm" variant="secondary" href="/portal/projects">View progress</AppButton>
+          <AppButton size="sm" variant="secondary" href="/portal/approvals">Approvals</AppButton>
+          <AppButton size="sm" variant="secondary" href="/portal/messages">Messages</AppButton>
+          <AppButton size="sm" variant="secondary" href="/portal/files">Files</AppButton>
+        </div>
+        {active.length > 0 && (
+          <div className="w-full sm:w-56">
+            <Progress value={overall} tone="hot" label={`${overall}% overall progress`} />
+          </div>
+        )}
+      </section>
 
       {(approvals.length > 0 || awaitingYou.length > 0) && (
         <Card className="mt-6 border-forge-500/40">
@@ -57,7 +72,7 @@ export default async function PortalHome() {
         <Card><CardHeader title="Recently completed" />
           <ul className="px-5 pb-5">{recentDone.length === 0 && <li className="text-[0.8125rem] text-bone-400">Nothing finished yet. Soon.</li>}{recentDone.map((m) => <li key={m.id} className="flex items-center justify-between gap-3 border-b border-line-faint py-2 text-[0.8125rem] last:border-0"><span className="min-w-0"><span className="block truncate text-bone-50">{m.title}</span><span className="block text-[0.6875rem] text-bone-400">{m.project.code}</span></span><Badge tone="good">Done</Badge></li>)}</ul>
         </Card>
-        <Card><CardHeader title="Latest activity" action={<Link href="/portal/notifications" className="text-[0.75rem] text-forge-300">Notifications</Link>} /><div className="px-5 pb-5"><ActivityFeed items={activity} area="portal" showProject compact /></div></Card>
+        <Card><CardHeader title="Live progress & activity" description="Updates stream in as the team ships." action={<Link href="/portal/notifications" className="text-[0.75rem] text-forge-300">Notifications</Link>} /><div className="px-5 pb-5"><LiveActivity items={activity} area="portal" /></div></Card>
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">

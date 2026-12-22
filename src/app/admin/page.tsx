@@ -12,12 +12,14 @@ import { listTeam } from "@/server/services/directory";
 import { AppButton, Avatar, Badge, Card, CardHeader, PageTitle, Progress, ProjectMark, Stat, fmtDate, humanise, statusTone, timeAgo } from "@/components/app/primitives";
 import { RequestList, TaskList } from "@/components/workspace/lists";
 import { LiveActivity } from "@/components/workspace/LiveActivity";
+import { staffDashboardFor } from "@/lib/dashboard/role-config";
 import { copy } from "@content/microcopy";
 
 export default async function AdminHome() {
   const user = await requirePageUser("/admin");
+  const view = staffDashboardFor(user.role);
   const [pStats, rStats, tStats, projects, requests, tasks, approvals, conversations, ids, team, unreadNotifications] = await Promise.all([
-    projectStats(user), requestStats(user), taskStats(user), listProjects(user), listRequests(user, { open: true }), listTasks(user), listApprovals(user, { status: "pending" }), listConversations(user), accessibleProjectIds(user), listTeam(user), unreadCount(user.id),
+    projectStats(user), requestStats(user), taskStats(user), listProjects(user), listRequests(user, { open: true }), listTasks(user), listApprovals(user, { status: "pending" }), listConversations(user), accessibleProjectIds(user), view.showTeamWorkload ? listTeam(user) : Promise.resolve([]), unreadCount(user.id),
   ]);
   const activity = await listActivity(user, { projectIds: ids, limit: 10 });
   const { myTasks, dueSoon, overdue, blocked, now } = deriveTasks(tasks, user.id);
@@ -44,8 +46,21 @@ export default async function AdminHome() {
   queue.sort((a, b) => b.score - a.score);
 
   return (
-    <div>
-      <PageTitle eyebrow="Admin" title={copy.admin.greeting(user.name.split(" ")[0])} description={copy.admin.greetingLead} actions={<><AppButton href="/admin/projects/new">New project</AppButton><AppButton variant="secondary" href="/admin/requests">Triage requests</AppButton></>} />
+    <div data-role={user.role}>
+      <PageTitle
+        eyebrow={view.eyebrow}
+        title={copy.admin.greeting(user.name.split(" ")[0])}
+        description={view.lead}
+        actions={
+          <>
+            {view.primaryActions.map((act) => (
+              <AppButton key={act.href} variant={act.primary ? "primary" : "secondary"} href={act.href}>
+                {act.label}
+              </AppButton>
+            ))}
+          </>
+        }
+      />
 
       <section aria-label="Live overview" className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5" data-testid="live-overview">
         <Stat label="Active projects" value={pStats.active} hint={`${pStats.total} total`} href="/admin/projects" />
@@ -61,16 +76,25 @@ export default async function AdminHome() {
       </section>
 
       <section aria-label={copy.admin.quickTitle} className="mt-6 flex flex-wrap gap-2" data-testid="quick-actions">
-        <AppButton size="sm" variant="secondary" href="/admin/projects/new">Create project</AppButton>
-        <AppButton size="sm" variant="secondary" href="/admin/clients">Add client</AppButton>
-        <AppButton size="sm" variant="secondary" href="/admin/tasks/new">New task</AppButton>
-        <AppButton size="sm" variant="secondary" href="/admin/messages">Send update</AppButton>
-        <AppButton size="sm" variant="secondary" href="/admin/team">Invite member</AppButton>
-        <AppButton size="sm" variant="secondary" href="/admin/requests/new">Open request</AppButton>
+        {view.quickActions.map((act) => (
+          <AppButton key={`${act.href}-${act.label}`} size="sm" variant="secondary" href={act.href}>
+            {act.label}
+          </AppButton>
+        ))}
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+          {view.promoteMyTasks && (
+            <section aria-labelledby="dev-tasks-title">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 id="dev-tasks-title" className="text-[0.9375rem] font-semibold">My active tasks &amp; blockers</h2>
+                <Link href="/admin/tasks?assignee=me" className="text-[0.75rem] text-forge-300">All my tasks</Link>
+              </div>
+              <TaskList tasks={myTasks.slice(0, 6)} area="admin" emptyTitle="All clear on your bench" emptyBody={copy.admin.myTasksEmpty} />
+            </section>
+          )}
+
           <Card>
             <CardHeader title={copy.admin.attentionTitle} description={copy.admin.attentionBody} action={<span className="num text-[0.75rem] text-bone-400">{queue.length}</span>} />
             {queue.length === 0 ? (
@@ -124,10 +148,14 @@ export default async function AdminHome() {
 
         <aside className="flex min-w-0 flex-col gap-6 lg:col-span-4">
           <Card><CardHeader title={copy.admin.liveTitle} description={copy.admin.liveBody} /><div className="px-5 pb-5"><LiveActivity items={activity} area="admin" /></div></Card>
-          <Card><CardHeader title="My tasks" action={<Link href="/admin/tasks?assignee=me" className="text-[0.75rem] text-forge-300">All</Link>} /><div className="px-5 pb-5">{myTasks.length === 0 ? <p className="text-[0.8125rem] text-bone-400">{copy.admin.myTasksEmpty}</p> : <ul className="flex flex-col gap-1.5">{myTasks.slice(0, 6).map((t) => <li key={t.id}><Link href={`/admin/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-[0.8125rem] hover:border-bone-50"><span className="truncate">{t.title}</span><Badge tone={statusTone(t.status)}>{humanise(t.status)}</Badge></Link></li>)}</ul>}</div></Card>
-          <Card><CardHeader title={copy.admin.workloadTitle} description={copy.admin.workloadBody} action={<Link href="/admin/team" className="text-[0.75rem] text-forge-300">Team</Link>} />
-            <ul className="px-5 pb-5">{team.map((m) => <li key={m.id} className="flex items-center gap-3 border-b border-line-faint py-2 text-[0.8125rem] last:border-0"><Avatar name={m.name} image={m.image} size={22} /><span className="min-w-0 flex-1 truncate text-bone-50">{m.name}</span><span className="num text-bone-400" title="Open tasks">{m.openTasks} tasks</span><span className="num text-bone-400" title="Open requests">{m.openRequests} req</span><span className="h-1.5 w-16 overflow-hidden rounded-pill bg-ink-700" aria-hidden="true"><span className={`block h-full ${m.openTasks + m.openRequests > 6 ? "bg-[#f0b35a]" : "bg-forge-500"}`} style={{ width: `${Math.min(100, (m.openTasks + m.openRequests) * 12)}%` }} /></span></li>)}</ul>
-          </Card>
+          {!view.promoteMyTasks && (
+            <Card><CardHeader title="My tasks" action={<Link href="/admin/tasks?assignee=me" className="text-[0.75rem] text-forge-300">All</Link>} /><div className="px-5 pb-5">{myTasks.length === 0 ? <p className="text-[0.8125rem] text-bone-400">{copy.admin.myTasksEmpty}</p> : <ul className="flex flex-col gap-1.5">{myTasks.slice(0, 6).map((t) => <li key={t.id}><Link href={`/admin/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-[0.8125rem] hover:border-bone-50"><span className="truncate">{t.title}</span><Badge tone={statusTone(t.status)}>{humanise(t.status)}</Badge></Link></li>)}</ul>}</div></Card>
+          )}
+          {view.showTeamWorkload && (
+            <Card><CardHeader title={copy.admin.workloadTitle} description={copy.admin.workloadBody} action={<Link href="/admin/team" className="text-[0.75rem] text-forge-300">Team</Link>} />
+              <ul className="px-5 pb-5">{team.map((m) => <li key={m.id} className="flex items-center gap-3 border-b border-line-faint py-2 text-[0.8125rem] last:border-0"><Avatar name={m.name} image={m.image} size={22} /><span className="min-w-0 flex-1 truncate text-bone-50">{m.name}</span><span className="num text-bone-400" title="Open tasks">{m.openTasks} tasks</span><span className="num text-bone-400" title="Open requests">{m.openRequests} req</span><span className="h-1.5 w-16 overflow-hidden rounded-pill bg-ink-700" aria-hidden="true"><span className={`block h-full ${m.openTasks + m.openRequests > 6 ? "bg-[#f0b35a]" : "bg-forge-500"}`} style={{ width: `${Math.min(100, (m.openTasks + m.openRequests) * 12)}%` }} /></span></li>)}</ul>
+            </Card>
+          )}
         </aside>
       </div>
     </div>
