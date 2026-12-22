@@ -15,6 +15,8 @@ type Listener = () => void;
 
 const BUBBLE_MS = 5200;
 const IDLE_MS = 75_000;
+const SNEAKY_PEEK_MS = 3800;
+const FIDGET_MS = 18_000;
 
 class AuthPipStore {
   private snap: Snapshot = { state: initialAuthState(), line: null, tick: 0 };
@@ -22,6 +24,9 @@ class AuthPipStore {
   private settleTimer = 0;
   private bubbleTimer = 0;
   private idleTimer = 0;
+  private sneakyPeekTimer = 0;
+  private fidgetTimer = 0;
+  private fidgetCount = 0;
   private lineLog: string[] = [];
 
   subscribe = (l: Listener) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
@@ -50,18 +55,49 @@ class AuthPipStore {
       }
     }
     this.set({ state: next, line });
-    if (e.type !== "idleTimeout") this.touch();
+    this.scheduleSecretPeek(next, e);
+    if (e.type !== "idleTimeout" && e.type !== "fidget") this.touch();
   }
 
-  /** Any activity resets the doze timer; dozing only from a resting state. */
+  /** If the user pauses inside the hidden password field, PiP tries one cheeky peek then covers back up. */
+  private scheduleSecretPeek(next: AuthPipState, e: AuthEvent) {
+    clearTimeout(this.sneakyPeekTimer);
+    if (typeof window === "undefined") return;
+    if (next.secret && !next.shown && e.type !== "sneakyPeek") {
+      this.sneakyPeekTimer = window.setTimeout(() => {
+        const cur = this.snap.state;
+        if (cur.secret && !cur.shown && cur.emotion === "privacy") {
+          this.dispatch({ type: "sneakyPeek" });
+        }
+      }, SNEAKY_PEEK_MS);
+    }
+  }
+
+  /** Any activity resets the doze & fidget timers; dozing/fidgeting only from a resting state. */
   private touch() {
     clearTimeout(this.idleTimer);
+    clearTimeout(this.fidgetTimer);
     if (typeof window === "undefined") return;
     this.idleTimer = window.setTimeout(() => this.dispatch({ type: "idleTimeout" }), IDLE_MS);
+    this.fidgetTimer = window.setTimeout(() => {
+      const cur = this.snap.state;
+      if (!cur.secret && !cur.shown && cur.emotion === "idle") {
+        const activity = this.fidgetCount++ % 2 === 0 ? "juggle" : "hammer";
+        this.dispatch({ type: "fidget", activity });
+      }
+    }, FIDGET_MS);
   }
 
   load(page: AuthPage) { this.dispatch({ type: "load", page }); }
-  reset() { clearTimeout(this.settleTimer); clearTimeout(this.bubbleTimer); clearTimeout(this.idleTimer); this.snap = { state: initialAuthState(), line: null, tick: 0 }; this.lineLog = []; }
+  reset() {
+    clearTimeout(this.settleTimer);
+    clearTimeout(this.bubbleTimer);
+    clearTimeout(this.idleTimer);
+    clearTimeout(this.sneakyPeekTimer);
+    clearTimeout(this.fidgetTimer);
+    this.snap = { state: initialAuthState(), line: null, tick: 0 };
+    this.lineLog = [];
+  }
 }
 
 export const authPip = new AuthPipStore();

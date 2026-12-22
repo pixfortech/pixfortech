@@ -20,7 +20,8 @@ export type AuthEvent =
   | { type: "magicSent" } | { type: "forgotSent" } | { type: "resetDone" }
   | { type: "warn" }
   | { type: "verifyNeeded" } | { type: "verifySent" } | { type: "verifyFailed" } | { type: "verifyAlready" }
-  | { type: "idleTimeout" } | { type: "wake" } | { type: "poke" };
+  | { type: "idleTimeout" } | { type: "wake" } | { type: "poke" }
+  | { type: "sneakyPeek" } | { type: "fidget"; activity: "juggle" | "hammer" } | { type: "boop" };
 
 export type AuthPipState = {
   page: AuthPage;
@@ -115,7 +116,16 @@ export function reduceAuth(s: AuthPipState, e: AuthEvent): AuthPipState {
     case "wake":
       return s.emotion === "sleepy" ? { ...s, ...brief("curious", rest, 1500), say: null } : s;
     case "poke":
-      if (s.secret) return { ...s, ...brief("peek", "privacy", 500), say: null };
-      return { ...s, ...brief("amused", rest, 1800), say: null };
+      if (s.secret) return { ...s, ...brief("peek", "privacy", 650), say: "authSneakyPeek" };
+      return { ...s, ...brief("amused", rest, 1800), say: "authBoop" };
+    case "sneakyPeek":
+      if (!s.secret || s.shown) return s;
+      return { ...s, ...brief("peek", "privacy", 1150), say: "authSneakyPeek" };
+    case "fidget":
+      if (s.secret || s.shown || s.emotion === "success") return s;
+      return { ...s, ...brief(e.activity, rest, 2600), say: "authFidget" };
+    case "boop":
+      if (s.secret) return { ...s, ...brief("peek", "privacy", 650), say: "authSneakyPeek" };
+      return { ...s, ...brief("shy", rest, 1900), say: "authBoop" };
   }
 }

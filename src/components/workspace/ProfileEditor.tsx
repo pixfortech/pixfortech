@@ -9,6 +9,7 @@ import { slugify, USERNAME_MAX, validateSlug, validateUsername } from "@/lib/pro
 import { useHydrated } from "@/lib/useHydrated";
 import { cn } from "@/lib/utils";
 import { copy } from "@content/microcopy";
+import { ProfilePipCard, type ProfileMood } from "./ProfilePipCard";
 
 export type EditableProfile = {
   id: string; name: string; email: string; role: string; image: string | null; title: string | null; timezone: string | null;
@@ -62,6 +63,23 @@ export function ProfileEditor({ profile, canPublish, siteOrigin, editingOther }:
   const slug = useIdentityCheck("slug", profile.publicSlug ?? "", (v) => validateSlug(v));
   const [published, setPublished] = useState(profile.publicProfile);
   const [copied, setCopied] = useState(false);
+  const [liveName, setLiveName] = useState(profile.name);
+  const [liveDisplay, setLiveDisplay] = useState(profile.displayName ?? "");
+  const [liveTitle, setLiveTitle] = useState(profile.title ?? "");
+  const [liveTz, setLiveTz] = useState(profile.timezone ?? "");
+  const [liveBio, setLiveBio] = useState(profile.bio ?? "");
+  const [mood, setMood] = useState<ProfileMood>("idle");
+  const moodTimer = useRef(0);
+  const flashMood = (next: ProfileMood, ms = 2600) => {
+    setMood(next);
+    clearTimeout(moodTimer.current);
+    if (ms > 0) moodTimer.current = window.setTimeout(() => setMood("idle"), ms);
+  };
+  useEffect(() => () => clearTimeout(moodTimer.current), []);
+
+  const effectiveMood: ProfileMood =
+    username.status.state === "checking" ? "checking" : username.status.state === "ok" ? "available" : mood;
+
   const targetId = editingOther ? profile.id : undefined;
   const publicUrl = `${siteOrigin}/people/${profile.publicSlug ?? slug.value}`;
 
@@ -72,6 +90,7 @@ export function ProfileEditor({ profile, canPublish, siteOrigin, editingOther }:
       setError(null); setFieldErrors({});
       const res = await updateProfileAction({ ...fd, userId: targetId });
       if (!res.ok) { setError(res.error); setFieldErrors(res.fieldErrors ?? {}); return; }
+      flashMood("saved", 3200);
       toast({ title: copy.profile.savedTitle, body: copy.profile.savedBody, kind: "success" });
       router.refresh();
     });
@@ -80,6 +99,7 @@ export function ProfileEditor({ profile, canPublish, siteOrigin, editingOther }:
     const res = await setUsernameAction({ username: username.value, userId: targetId });
     if (!res.ok) { setError(res.error); return; }
     username.reset(res.data ?? username.value);
+    flashMood("saved", 3200);
     toast({ title: "Username updated", body: `You are now @${res.data}.`, kind: "success" });
     router.refresh();
   });
@@ -87,12 +107,14 @@ export function ProfileEditor({ profile, canPublish, siteOrigin, editingOther }:
     const res = await setPublicSlugAction({ slug: slug.value, userId: targetId });
     if (!res.ok) { setError(res.error); return; }
     slug.reset(res.data ?? slug.value);
+    flashMood("saved", 3200);
     toast({ title: "Address updated", body: "The old address now redirects here, so nothing breaks.", kind: "success" });
     router.refresh();
   });
   const togglePublished = (next: boolean) => { setPublished(next); start(async () => {
     const res = await setProfilePublishedAction({ published: next, userId: targetId });
     if (!res.ok) { setPublished(!next); setError(res.error); return; }
+    flashMood("saved", 2800);
     toast({ title: next ? copy.profile.publishedTitle : copy.profile.unpublishedTitle, body: next ? copy.profile.publishedBody : copy.profile.unpublishedBody, kind: "success" });
     router.refresh();
   }); };
@@ -102,19 +124,34 @@ export function ProfileEditor({ profile, canPublish, siteOrigin, editingOther }:
     <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
       {error && <p role="alert" className="rounded-md border border-forge-500/40 bg-forge-500/10 px-3 py-2 text-[0.8125rem] text-forge-300">{error}</p>}
 
+      <ProfilePipCard
+        name={liveName}
+        displayName={liveDisplay}
+        username={username.value}
+        title={liveTitle}
+        timezone={liveTz}
+        role={profile.role}
+        image={profile.image}
+        bio={liveBio}
+        published={published}
+        canPublish={canPublish}
+        mood={effectiveMood}
+        onMoodChange={(m) => flashMood(m, 2400)}
+      />
+
       <Card>
         <CardHeader title={copy.profile.identityTitle} description={copy.profile.identityBody} />
         <div className="grid min-w-0 gap-6 px-5 pb-5 lg:grid-cols-[auto_1fr] [&>*]:min-w-0">
           <AvatarUploader profile={profile} targetId={targetId} />
           <form onSubmit={saveDetails} className="grid min-w-0 gap-4 [&>*]:min-w-0" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Full name" htmlFor="pr-name" error={fieldErrors.name}><input id="pr-name" name="name" defaultValue={profile.name} className={inputCls} disabled={!hydrated} /></Field>
-              <Field label="Display name" htmlFor="pr-display" optional hint="Shown on your public page if it differs." error={fieldErrors.displayName}><input id="pr-display" name="displayName" defaultValue={profile.displayName ?? ""} className={inputCls} disabled={!hydrated} /></Field>
-              <Field label="Job title" htmlFor="pr-title" optional error={fieldErrors.title}><input id="pr-title" name="title" defaultValue={profile.title ?? ""} placeholder="Frontend engineer" className={inputCls} disabled={!hydrated} /></Field>
-              <Field label="Timezone" htmlFor="pr-tz" optional hint="IANA name, e.g. Asia/Kolkata." error={fieldErrors.timezone}><input id="pr-tz" name="timezone" defaultValue={profile.timezone ?? ""} placeholder="Europe/London" className={inputCls} disabled={!hydrated} /></Field>
+              <Field label="Full name" htmlFor="pr-name" error={fieldErrors.name}><input id="pr-name" name="name" defaultValue={profile.name} onFocus={() => setMood("editing")} onBlur={() => setMood("idle")} onChange={(e) => setLiveName(e.target.value)} className={inputCls} disabled={!hydrated} /></Field>
+              <Field label="Display name" htmlFor="pr-display" optional hint="Shown on your public page if it differs." error={fieldErrors.displayName}><input id="pr-display" name="displayName" defaultValue={profile.displayName ?? ""} onFocus={() => setMood("editing")} onBlur={() => setMood("idle")} onChange={(e) => setLiveDisplay(e.target.value)} className={inputCls} disabled={!hydrated} /></Field>
+              <Field label="Job title" htmlFor="pr-title" optional error={fieldErrors.title}><input id="pr-title" name="title" defaultValue={profile.title ?? ""} onFocus={() => setMood("editing")} onBlur={() => setMood("idle")} onChange={(e) => setLiveTitle(e.target.value)} placeholder="Frontend engineer" className={inputCls} disabled={!hydrated} /></Field>
+              <Field label="Timezone" htmlFor="pr-tz" optional hint="IANA name, e.g. Asia/Kolkata." error={fieldErrors.timezone}><input id="pr-tz" name="timezone" defaultValue={profile.timezone ?? ""} onFocus={() => setMood("editing")} onBlur={() => setMood("idle")} onChange={(e) => setLiveTz(e.target.value)} placeholder="Europe/London" className={inputCls} disabled={!hydrated} /></Field>
             </div>
             <Field label="Email" htmlFor="pr-email" hint="Contact the studio to change the email on the account."><input id="pr-email" value={profile.email} disabled className={inputCls} /></Field>
-            <Field label="Short bio" htmlFor="pr-bio" optional hint="Plain text, up to 600 characters. Appears on your public page when published." error={fieldErrors.bio}><textarea id="pr-bio" name="bio" rows={4} defaultValue={profile.bio ?? ""} maxLength={600} className={inputCls} disabled={!hydrated} /></Field>
+            <Field label="Short bio" htmlFor="pr-bio" optional hint="Plain text, up to 600 characters. Appears on your public page when published." error={fieldErrors.bio}><textarea id="pr-bio" name="bio" rows={4} defaultValue={profile.bio ?? ""} onFocus={() => setMood("bio")} onBlur={() => setMood("idle")} onChange={(e) => setLiveBio(e.target.value)} maxLength={600} className={inputCls} disabled={!hydrated} /></Field>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Website" htmlFor="pr-web" optional error={fieldErrors.websiteUrl}><input id="pr-web" name="websiteUrl" defaultValue={profile.websiteUrl ?? ""} placeholder="https://" className={inputCls} disabled={!hydrated} inputMode="url" /></Field>
               <Field label="LinkedIn" htmlFor="pr-li" optional error={fieldErrors.linkedinUrl}><input id="pr-li" name="linkedinUrl" defaultValue={profile.linkedinUrl ?? ""} placeholder="linkedin.com/in/…" className={inputCls} disabled={!hydrated} inputMode="url" /></Field>

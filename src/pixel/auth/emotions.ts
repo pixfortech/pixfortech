@@ -10,9 +10,14 @@ import type { MascotState } from "../behaviour/store";
 
 export type AuthEmotion =
   | "idle" | "curious" | "attentive" | "reading" | "thinking" | "privacy" | "peek" | "alarmed"
-  | "amused" | "worried" | "error" | "success" | "goodbye" | "waiting" | "relieved" | "sleepy";
+  | "amused" | "worried" | "error" | "success" | "goodbye" | "waiting" | "relieved" | "sleepy"
+  | "juggle" | "hammer" | "shy";
 
-export const AUTH_EMOTIONS: readonly AuthEmotion[] = ["idle", "curious", "attentive", "reading", "thinking", "privacy", "peek", "alarmed", "amused", "worried", "error", "success", "goodbye", "waiting", "relieved", "sleepy"];
+export const AUTH_EMOTIONS: readonly AuthEmotion[] = [
+  "idle", "curious", "attentive", "reading", "thinking", "privacy", "peek", "alarmed",
+  "amused", "worried", "error", "success", "goodbye", "waiting", "relieved", "sleepy",
+  "juggle", "hammer", "shy",
+];
 
 export type AuthCell = { id: string; x: number; y: number; k: Cell["k"] | "brow" | "hand" };
 
@@ -20,10 +25,10 @@ type Spec = {
   base: MascotState;
   look?: [number, number];
   brows?: "none" | "up" | "flat" | "worried" | "down" | "one";
-  arms?: "keep" | "down" | "point" | "up" | "cover" | "wave" | "fold" | "hold";
+  arms?: "keep" | "down" | "point" | "up" | "cover" | "wave" | "fold" | "hold" | "juggle" | "hammer" | "shy";
   eyes?: "keep" | "covered" | "peek" | "closed" | "half";
   mouth?: "keep" | "smile" | "flat" | "frown" | "o" | "grin" | "neutral";
-  ember?: "keep" | "off" | "high";
+  ember?: "keep" | "off" | "high" | "toss";
   fx?: "keep" | "none";
 };
 
@@ -44,6 +49,9 @@ const SPEC: Record<AuthEmotion, Spec> = {
   waiting: { base: "idle", look: [0.8, -0.8], arms: "hold", mouth: "neutral" },
   relieved: { base: "idle", eyes: "closed", mouth: "smile", ember: "high" },
   sleepy: { base: "sleeping" },
+  juggle: { base: "idle", look: [0, -1], arms: "juggle", mouth: "grin", ember: "toss" },
+  hammer: { base: "forging", look: [0.9, 0.2], arms: "hammer", mouth: "smile", ember: "high" },
+  shy: { base: "idle", look: [-0.7, 0.5], brows: "up", arms: "shy", mouth: "smile", ember: "high" },
 };
 
 const EYES: Array<[number, number]> = [[3, 5], [7, 5]];
@@ -96,11 +104,24 @@ export function authCells(emotion: AuthEmotion, look: [number, number] = [0.5, 0
       wave: frame % 2 ? [[1, 6, "arm"], [10, 4, "arm"], [11, 3, "hand"]] : [[1, 6, "arm"], [10, 4, "arm"], [10, 3, "hand"]],
       fold: [[1, 5, "arm"], [10, 5, "arm"], [3, 6, "arm"], [8, 6, "arm"]],
       hold: [[1, 5, "arm"], [10, 5, "arm"], [1, 4, "hand"], [10, 4, "hand"]],
+      juggle: frame % 2
+        ? [[1, 4, "arm"], [0, 3, "hand"], [10, 6, "arm"], [11, 5, "hand"]]
+        : [[1, 6, "arm"], [0, 5, "hand"], [10, 4, "arm"], [11, 3, "hand"]],
+      hammer: frame % 2
+        ? [[1, 6, "arm"], [10, 5, "arm"], [11, 5, "hand"], [11, 4, "fx"]]
+        : [[1, 6, "arm"], [10, 3, "arm"], [11, 2, "hand"]],
+      shy: [[1, 6, "arm"], [2, 7, "hand"], [10, 5, "arm"], [9, 7, "hand"]],
     };
     a[s.arms].forEach(([x, y, k], i) => add(`a${i}`, x, y, k));
   }
   if (s.ember === "off") drop((c) => c.id === "em");
   if (s.ember === "high") { drop((c) => c.id === "em"); add("em", 10, 1, "ember"); }
+  if (s.ember === "toss") {
+    drop((c) => c.id === "em");
+    const pos: Array<[number, number]> = [[5, 0], [7, 1], [6, 0], [4, 1]];
+    const [ex, ey] = pos[frame % pos.length];
+    add("em", ex, ey, "ember");
+  }
   if (s.fx === "none") drop((c) => c.k === "fx");
   return cells;
 }

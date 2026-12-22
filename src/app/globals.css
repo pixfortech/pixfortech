@@ -806,6 +806,9 @@ body > header { z-index: 50; }
 .pf-authpip--waiting .pf-authpip__body { animation: pip-breathe 4s ease-in-out infinite; }
 .pf-authpip--relieved .pf-authpip__body { animation: pip-bob 2.6s ease-in-out infinite; }
 .pf-authpip--sleepy .pf-authpip__body { transform: rotate(-6deg); animation: pip-breathe 4s ease-in-out infinite; }
+.pf-authpip--juggle .pf-authpip__body { animation: pip-jump 0.65s ease-in-out infinite; }
+.pf-authpip--hammer .pf-authpip__body { transform: rotate(4deg); animation: pip-lean 0.55s ease-in-out infinite; }
+.pf-authpip--shy .pf-authpip__body { transform: rotate(-5deg) translateY(2px); animation: pip-wobble 0.55s ease-in-out 1; }
 @keyframes pf-read { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(-3deg) translateY(1.5px); } }
 @keyframes pf-think { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(7deg) translateY(-1px); } }
 @keyframes pf-shake { 0%, 100% { transform: translateX(0) translateY(3px) scaleY(0.95); } 25% { transform: translateX(-4px) translateY(3px) scaleY(0.95); } 75% { transform: translateX(4px) translateY(3px) scaleY(0.95); } }

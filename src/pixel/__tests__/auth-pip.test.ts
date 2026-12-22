@@ -127,4 +127,20 @@ describe("verification moments", () => {
   it("PiP promises verification is a one-off", () => {
     expect(linesFor("authVerification").map((l) => l.text)).toContain("I only need to verify this once. Promise.");
   });
+  it("supports sneaky one-eye peeks on password pause, cute fidgets while idle, and boops", () => {
+    const inSecret = run([{ type: "load", page: "login" }, { type: "passwordFocus" }, { type: "passwordTyping" }]);
+    const peeked = reduceAuth(inSecret, { type: "sneakyPeek" });
+    expect(peeked.emotion).toBe("peek");
+    expect(peeked.settleTo).toBe("privacy");
+    expect(peeked.say).toBe("authSneakyPeek");
+    // Fidgets never uncover eyes while typing a password.
+    expect(reduceAuth(inSecret, { type: "fidget", activity: "juggle" }).emotion).toBe("privacy");
+    // Idle fidgets animate across frames.
+    const idle = run([{ type: "load", page: "login" }]);
+    expect(reduceAuth(idle, { type: "fidget", activity: "juggle" })).toMatchObject({ emotion: "juggle", settleTo: "idle", say: "authFidget" });
+    expect(reduceAuth(idle, { type: "fidget", activity: "hammer" })).toMatchObject({ emotion: "hammer", settleTo: "idle", say: "authFidget" });
+    expect(reduceAuth(idle, { type: "boop" })).toMatchObject({ emotion: "shy", settleTo: "idle", say: "authBoop" });
+    expect(authCells("juggle", [0.5, 0.5], 0)).not.toEqual(authCells("juggle", [0.5, 0.5], 1));
+    expect(authCells("hammer", [0.5, 0.5], 0)).not.toEqual(authCells("hammer", [0.5, 0.5], 1));
+  });
 });

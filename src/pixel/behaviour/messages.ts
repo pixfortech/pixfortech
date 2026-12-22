@@ -190,6 +190,24 @@ const authLibrary = {
     "Take your time. I'll just rest my eyes. Both of them.",
     "No rush. The forge keeps.",
   ]),
+  authSneakyPeek: lines("authSneakyPeek", [
+    "Just one eye! Checking if you're still there, not reading!",
+    "Oops—caught peeking. Back to total darkness.",
+    "One-eye supervision. Strictly for morale. Okay, eyes shut.",
+    "I heard the typing stop and got curious. Not looking, promise!",
+  ]),
+  authFidget: lines("authFidget", [
+    "Juggling a 1px ember while you grab your keys.",
+    "Tightening a loose pixel on the gate. Carry on.",
+    "Don't mind me, just keeping the sparks warm.",
+    "Twelve pixels tall and still multitasking.",
+  ]),
+  authBoop: lines("authBoop", [
+    "Hey! Careful, that ember is freshly forged.",
+    "Boop received. Morale up 12%.",
+    "Ticklish! Especially near the chipped corner.",
+    "That's a quality-assurance poke, I assume.",
+  ]),
 };
 
 export const pipLibrary = {
