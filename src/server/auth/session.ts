@@ -36,6 +36,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   // Read the request headers before touching the auth instance: during a build
   // prerender, headers() bails out of static generation and auth is never created.
   const requestHeaders = await headers();
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.length < 32)
+  ) {
+    return null;
+  }
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session?.user) return null;
   const u = toActor(session.user as unknown as Record<string, unknown>);
