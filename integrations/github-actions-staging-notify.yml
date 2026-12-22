@@ -1,0 +1,66 @@
+# Deployable GitHub Actions workflow for any client repository.
+# Copy to `.github/workflows/notify-pixelforge-staging.yml` in the client's repo
+# and configure repository secrets:
+#   - PIXELFORGE_WEBHOOK_URL (e.g. https://portal.example.com/api/integrations/deployments)
+#   - PIXELFORGE_WEBHOOK_SECRET (per-project HMAC-SHA256 secret from Admin -> Project Settings)
+#   - PIXELFORGE_HOSTING_PROJECT_ID (matching Hosting project ID in Admin -> Project Settings)
+
+name: Notify Pixel Forge Staging Preview
+
+on:
+  deployment_status:
+
+jobs:
+  notify:
+    if: github.event.deployment.environment == 'staging'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Map status and publish signed webhook
+        env:
+          WEBHOOK_URL: ${{ secrets.PIXELFORGE_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.PIXELFORGE_WEBHOOK_SECRET }}
+          HOSTING_PROJECT_ID: ${{ secrets.PIXELFORGE_HOSTING_PROJECT_ID }}
+          DEP_STATE: ${{ github.event.deployment_status.state }}
+          DEP_ID: ${{ github.event.deployment.id }}
+          DEP_URL: ${{ github.event.deployment_status.target_url }}
+          DEP_REF: ${{ github.event.deployment.ref }}
+          DEP_SHA: ${{ github.event.deployment.sha }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          STATUS="building"
+          if [ "$DEP_STATE" = "success" ]; then STATUS="ready"; fi
+          if [ "$DEP_STATE" = "failure" ] || [ "$DEP_STATE" = "error" ]; then STATUS="failed"; fi
+          if [ "$DEP_STATE" = "inactive" ]; then STATUS="cancelled"; fi
+
+          PAYLOAD=$(jq -n \
+            --arg provider "github_actions" \
+            --arg hostingProjectId "$HOSTING_PROJECT_ID" \
+            --arg repositoryId "$REPO_NAME" \
+            --arg branch "$DEP_REF" \
+            --arg environment "staging" \
+            --arg deploymentId "gh-${DEP_ID}" \
+            --arg commitSha "$DEP_SHA" \
+            --arg status "$STATUS" \
+            --arg previewUrl "$DEP_URL" \
+            --arg deployedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{
+              provider: $provider,
+              hostingProjectId: $hostingProjectId,
+              repositoryId: $repositoryId,
+              branch: $branch,
+              environment: $environment,
+              deploymentId: $deploymentId,
+              commitSha: $commitSha,
+              status: $status,
+              previewUrl: $previewUrl,
+              deployedAt: $deployedAt
+            }')
+
+          SIG=$(printf '%s' "$PAYLOAD" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')
+
+          curl --fail-with-body -sS -X POST "$WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-pixelforge-signature: sha256=${SIG}" \
+            -d "$PAYLOAD"

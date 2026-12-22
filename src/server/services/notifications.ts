@@ -5,8 +5,9 @@ import { uid } from "./ids";
 import { publish } from "../realtime/bus";
 import { sendEmail } from "../email";
 
-export type NotificationCategory = "message" | "request" | "task" | "approval" | "project" | "mention" | "file" | "milestone" | "due";
+export type NotificationCategory = "message" | "request" | "task" | "approval" | "project" | "mention" | "file" | "milestone" | "due" | "release";
 export const NOTIFICATION_CATEGORIES: { key: NotificationCategory; label: string; hint: string }[] = [
+  { key: "release", label: "Website updates", hint: "New preview builds and automatic release notes." },
   { key: "message", label: "Messages", hint: "New messages in project chats and request threads." },
   { key: "mention", label: "Mentions", hint: "Someone mentioned you by name." },
   { key: "request", label: "Requests", hint: "New change requests, status changes and comments." },
@@ -19,7 +20,7 @@ export const NOTIFICATION_CATEGORIES: { key: NotificationCategory; label: string
 ];
 
 export type Prefs = Record<NotificationCategory, { inApp: boolean; email: boolean; browser: boolean }>;
-export const defaultPrefs = (): Prefs => Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, { inApp: true, email: ["approval", "mention", "request"].includes(c.key), browser: false }])) as Prefs;
+export const defaultPrefs = (): Prefs => Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, { inApp: true, email: ["approval", "mention", "request", "release"].includes(c.key), browser: false }])) as Prefs;
 
 export function getPrefs(userId: string): { prefs: Prefs; browserOptIn: boolean } {
   const row = db.select().from(schema.notificationPreferences).where(eq(schema.notificationPreferences.userId, userId)).get();
@@ -32,6 +33,13 @@ export function savePrefs(userId: string, prefs: Prefs, browserOptIn: boolean) {
     .onConflictDoUpdate({ target: schema.notificationPreferences.userId, set: { settings: JSON.stringify(prefs), browserOptIn, updatedAt: new Date() } }).run();
 }
 
+function resolveNotificationHref(role: string, href: string): string {
+  if (href.startsWith("http://") || href.startsWith("https://")) return href;
+  if (href === "/admin" || href.startsWith("/admin/") || href === "/portal" || href.startsWith("/portal/")) return href;
+  const area = ["super_admin", "admin", "project_manager", "team_member"].includes(role) ? "/admin" : "/portal";
+  return `${area}${href.startsWith("/") ? href : `/${href}`}`;
+}
+
 /**
  * Creates persistent notifications for each recipient (respecting in-app
  * preferences), publishes a realtime event per recipient, and emails when
@@ -40,9 +48,10 @@ export function savePrefs(userId: string, prefs: Prefs, browserOptIn: boolean) {
 export async function notify(input: {
   recipientIds: string[]; category: NotificationCategory; title: string; body?: string; href?: string;
   projectId?: string | null; actorId?: string | null; excludeActor?: boolean;
-}) {
+}): Promise<Map<string, string>> {
+  const created = new Map<string, string>();
   const recipients = [...new Set(input.recipientIds)].filter((id) => !(input.excludeActor !== false && id === input.actorId));
-  if (!recipients.length) return;
+  if (!recipients.length) return created;
   const actor = input.actorId ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, input.actorId)).get() : null;
   for (const userId of recipients) {
     const { prefs } = getPrefs(userId);
@@ -51,16 +60,19 @@ export async function notify(input: {
     const id = uid();
     if (pref.inApp) {
       db.insert(schema.notifications).values({ id, userId, category: input.category, title: input.title, body: input.body ?? null, href: input.href ?? null, projectId: input.projectId ?? null, actorId: input.actorId ?? null }).run();
+      created.set(userId, id);
       publish({ type: "notification", audience: { userIds: [userId] }, payload: { id, category: input.category, title: input.title, body: input.body ?? null, href: input.href ?? null, actorName: actor?.name ?? null, projectId: input.projectId ?? null, browser: pref.browser } });
     }
     if (pref.email) {
-      const u = db.select({ email: schema.users.email, name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId)).get();
+      const u = db.select({ email: schema.users.email, name: schema.users.name, role: schema.users.role }).from(schema.users).where(eq(schema.users.id, userId)).get();
       if (u) {
         const base = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-        void sendEmail({ to: u.email, subject: `[Pixel Forge] ${input.title}`, text: `${input.body ?? input.title}\n\n${input.href ? base + input.href : ""}` }).catch((err) => console.error("[notify] email failed", err));
+        const resolved = input.href ? `${base}${resolveNotificationHref(u.role, input.href)}` : "";
+        void sendEmail({ to: u.email, subject: `[Pixel Forge] ${input.title}`, text: `${input.body ?? input.title}${resolved ? `\n\n${resolved}` : ""}` }).catch((err) => console.error("[notify] email failed", err));
       }
     }
   }
+  return created;
 }
 
 export function listNotifications(userId: string, limit = 30) {

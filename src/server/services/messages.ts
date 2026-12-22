@@ -56,7 +56,7 @@ export async function markConversationRead(actor: Actor, conversationId: string)
   if (!c) return;
   db.insert(schema.conversationMembers).values({ conversationId, userId: actor.id, lastReadAt: new Date() })
     .onConflictDoUpdate({ target: [schema.conversationMembers.conversationId, schema.conversationMembers.userId], set: { lastReadAt: new Date() } }).run();
-  publish({ type: "presence", audience: { projectIds: [c.projectId] }, payload: { conversationId, userId: actor.id, readAt: Date.now() } });
+  publish({ type: "presence", audience: c.internal ? { staff: true } : { projectIds: [c.projectId], staff: true }, payload: { conversationId, userId: actor.id, readAt: Date.now() } });
 }
 
 export function extractMentions(body: string, candidates: { id: string; name: string }[]): string[] {

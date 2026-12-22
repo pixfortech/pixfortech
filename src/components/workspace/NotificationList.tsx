@@ -27,7 +27,7 @@ export function NotificationList({ items, area }: { items: { id: string; categor
               {n.body && <p className="text-[0.8125rem] text-bone-400">{n.body}</p>}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
-              {n.href && <Link href={`/${area}${n.href}`} onClick={() => { if (!n.readAt) start(async () => { await markNotificationReadAction({ id: n.id }); setUnread((u) => Math.max(0, u - 1)); }); }} className="text-[0.8125rem] font-medium text-forge-300 hover:text-forge-400">Open →</Link>}
+              {n.href && <Link href={(n.href === "/admin" || n.href.startsWith("/admin/") || n.href === "/portal" || n.href.startsWith("/portal/")) ? n.href : `/${area}${n.href}`} onClick={() => { if (!n.readAt) start(async () => { await markNotificationReadAction({ id: n.id }); setUnread((u) => Math.max(0, u - 1)); }); }} className="text-[0.8125rem] font-medium text-forge-300 hover:text-forge-400">Open →</Link>}
               {!n.readAt && <button type="button" disabled={pending} onClick={() => start(async () => { await markNotificationReadAction({ id: n.id }); setUnread((u) => Math.max(0, u - 1)); router.refresh(); })} className="text-[0.75rem] text-bone-400 hover:text-bone-50">Mark read</button>}
             </div>
           </li>

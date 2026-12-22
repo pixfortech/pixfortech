@@ -19,14 +19,22 @@ export function LoginForm({ next, google }: { next?: string; google: boolean }) 
     setError(null); setBusy(true);
     try {
       if (mode === "magic") {
-        const res = await authClient.signIn.magicLink({ email, callbackURL: next ?? "/portal" });
-        if (res.error) setError(res.error.message ?? "Could not send the link."); else setSent(true);
+        const res = await authClient.signIn.magicLink({ email, callbackURL: next ?? "/redirect" });
+        if (res.error) setError(res.error.status === 429 ? "Too many attempts. Please wait a moment and try again." : (res.error.message ?? "Could not send the link."));
+        else setSent(true);
         return;
       }
       const res = await authClient.signIn.email({ email, password, rememberMe: true });
-      if (res.error) { setError(res.error.status === 403 ? "Please verify your email first. We have sent you a new link." : "That email and password do not match."); return; }
+      if (res.error) {
+        if (res.error.status === 403) setError("Please verify your email first. We have sent you a new link.");
+        else if (res.error.status === 429) setError("Too many sign-in attempts. Please wait a moment and try again.");
+        else setError("That email and password do not match.");
+        return;
+      }
       router.replace(next ?? "/redirect");
       router.refresh();
+    } catch {
+      setError("Could not reach the sign-in service. Please try again.");
     } finally { setBusy(false); }
   }
 

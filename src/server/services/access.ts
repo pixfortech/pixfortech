@@ -46,18 +46,42 @@ export async function accessibleProjectIds(actor: Actor): Promise<string[]> {
   return own.filter((p) => memberships.has(p.id)).map((p) => p.id);
 }
 
-/** Staff on a project: manager plus explicit staff members, used for notification fan-out. */
+/** Staff on a project: manager plus explicit active staff members, used for notification fan-out. */
 export function projectStaffIds(projectId: string, managerId: string | null): string[] {
-  const members = db.select({ userId: schema.projectMembers.userId, role: schema.projectMembers.role }).from(schema.projectMembers).where(eq(schema.projectMembers.projectId, projectId)).all();
+  const members = db
+    .select({ userId: schema.projectMembers.userId, role: schema.projectMembers.role })
+    .from(schema.projectMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.projectMembers.userId))
+    .where(and(eq(schema.projectMembers.projectId, projectId), eq(schema.users.disabled, false)))
+    .all();
   const ids = new Set(members.filter((m) => m.role !== "client").map((m) => m.userId));
-  if (managerId) ids.add(managerId);
+  if (managerId) {
+    const mgr = db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.id, managerId), eq(schema.users.disabled, false))).get();
+    if (mgr) ids.add(mgr.id);
+  }
   return [...ids];
 }
 
-/** Client users who should hear about client-visible project events. */
+/** Active client users in the project's organisation who should hear about client-visible project events. */
 export function projectClientIds(projectId: string, organisationId: string): string[] {
-  const members = db.select({ userId: schema.projectMembers.userId }).from(schema.projectMembers).where(and(eq(schema.projectMembers.projectId, projectId), eq(schema.projectMembers.role, "client"))).all().map((m) => m.userId);
-  const admins = db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.organisationId, organisationId), eq(schema.users.role, "client_admin"), eq(schema.users.disabled, false))).all().map((u) => u.id);
+  const members = db
+    .select({ userId: schema.projectMembers.userId })
+    .from(schema.projectMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.projectMembers.userId))
+    .where(and(
+      eq(schema.projectMembers.projectId, projectId),
+      eq(schema.projectMembers.role, "client"),
+      eq(schema.users.organisationId, organisationId),
+      eq(schema.users.disabled, false),
+    ))
+    .all()
+    .map((m) => m.userId);
+  const admins = db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(and(eq(schema.users.organisationId, organisationId), eq(schema.users.role, "client_admin"), eq(schema.users.disabled, false)))
+    .all()
+    .map((u) => u.id);
   return [...new Set([...members, ...admins])];
 }
 

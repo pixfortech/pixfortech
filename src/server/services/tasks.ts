@@ -48,7 +48,9 @@ export async function getTask(actor: Actor, id: string) {
     .from(schema.taskComments).innerJoin(schema.users, eq(schema.users.id, schema.taskComments.authorId))
     .where(isStaff(actor) ? eq(schema.taskComments.taskId, id) : and(eq(schema.taskComments.taskId, id), eq(schema.taskComments.internal, false))).orderBy(asc(schema.taskComments.createdAt)).all();
   const collaborators = usersByIds(db.select({ userId: schema.taskCollaborators.userId }).from(schema.taskCollaborators).where(eq(schema.taskCollaborators.taskId, id)).all().map((c) => c.userId));
-  const files = db.select().from(schema.files).where(and(eq(schema.files.taskId, id), isNull(schema.files.deletedAt))).all();
+  const fileConds = [eq(schema.files.taskId, id), isNull(schema.files.deletedAt)];
+  if (!isStaff(actor)) fileConds.push(eq(schema.files.clientVisible, true));
+  const files = db.select().from(schema.files).where(and(...fileConds)).all();
   return { ...t, project, comments, collaborators, files };
 }
 
@@ -60,14 +62,15 @@ export async function createTask(actor: Actor, projectId: string, input: TaskInp
   const id = uid();
   const n = nextNumber(`task:${project.code}`);
   const key = `${project.code}-${n}`;
+  const isClientVisible = input.clientVisible ?? false;
   db.insert(schema.tasks).values({
     id, projectId, key, title: input.title, description: input.description ?? null, status: input.status ?? "todo", priority: input.priority ?? "medium",
     assigneeId: input.assigneeId ?? null, dueDate: input.dueDate ?? null, labels: input.labels ? JSON.stringify(input.labels) : null, milestoneId: input.milestoneId ?? null,
-    requestId: input.requestId ?? null, clientVisible: input.clientVisible ?? false, checklist: input.checklist ? JSON.stringify(input.checklist) : null, createdById: actor.id, order: Date.now() % 1_000_000,
+    requestId: input.requestId ?? null, clientVisible: isClientVisible, checklist: input.checklist ? JSON.stringify(input.checklist) : null, createdById: actor.id, order: Date.now() % 1_000_000,
   }).run();
-  recordActivity({ organisationId: project.organisationId, projectId, actorId: actor.id, kind: "task.created", summary: `created task ${key} “${input.title}”`, targetType: "task", targetId: id, href: `/tasks/${id}`, internal: !(input.clientVisible ?? false) });
+  recordActivity({ organisationId: project.organisationId, projectId, actorId: actor.id, kind: "task.created", summary: `created task ${key} “${input.title}”`, targetType: "task", targetId: id, href: `/tasks/${id}`, internal: !isClientVisible });
   if (input.assigneeId) await notify({ recipientIds: [input.assigneeId], category: "task", title: `You were assigned ${key}`, body: input.title, href: `/tasks/${id}`, projectId, actorId: actor.id });
-  publish({ type: "task.created", audience: { projectIds: [projectId] }, payload: { id, projectId } });
+  publish({ type: "task.created", audience: isClientVisible ? { projectIds: [projectId], staff: true } : { staff: true }, payload: { id, projectId } });
   return { id, key };
 }
 
@@ -85,12 +88,13 @@ export async function updateTask(actor: Actor, id: string, patch: Partial<TaskIn
   if (patch.status === "done" && t.status !== "done") set.completedAt = new Date();
   if (patch.status && patch.status !== "done") set.completedAt = null;
   db.update(schema.tasks).set(set).where(eq(schema.tasks.id, id)).run();
+  const isClientVisible = patch.clientVisible ?? t.clientVisible;
   if (patch.status && patch.status !== t.status) {
-    recordActivity({ organisationId: project.organisationId, projectId: t.projectId, actorId: actor.id, kind: "task.status", summary: `moved ${t.key} to ${TASK_STATUS_LABELS[patch.status]}`, targetType: "task", targetId: id, href: `/tasks/${id}`, internal: !t.clientVisible });
+    recordActivity({ organisationId: project.organisationId, projectId: t.projectId, actorId: actor.id, kind: "task.status", summary: `moved ${t.key} to ${TASK_STATUS_LABELS[patch.status]}`, targetType: "task", targetId: id, href: `/tasks/${id}`, internal: !isClientVisible });
     if (patch.status === "done") await notify({ recipientIds: projectStaffIds(t.projectId, project.managerId), category: "task", title: `${t.key} completed`, body: t.title, href: `/tasks/${id}`, projectId: t.projectId, actorId: actor.id });
   }
   if (patch.assigneeId && patch.assigneeId !== t.assigneeId) await notify({ recipientIds: [patch.assigneeId], category: "task", title: `You were assigned ${t.key}`, body: t.title, href: `/tasks/${id}`, projectId: t.projectId, actorId: actor.id });
-  publish({ type: "task.updated", audience: { projectIds: [t.projectId] }, payload: { id, projectId: t.projectId, status: patch.status ?? t.status } });
+  publish({ type: "task.updated", audience: isClientVisible ? { projectIds: [t.projectId], staff: true } : { staff: true }, payload: { id, projectId: t.projectId, status: patch.status ?? t.status } });
 }
 
 export async function addTaskComment(actor: Actor, taskId: string, body: string, internal: boolean) {
@@ -98,13 +102,14 @@ export async function addTaskComment(actor: Actor, taskId: string, body: string,
   if (!t) throw new AuthError(403, "Task not found.");
   const project = await requireProject(actor, t.projectId);
   if (!isStaff(actor) && (!t.clientVisible || internal)) throw new AuthError(403, "Not allowed.");
+  const isInternal = isStaff(actor) ? internal : false;
   const id = uid();
-  db.insert(schema.taskComments).values({ id, taskId, authorId: actor.id, body, internal: isStaff(actor) ? internal : false }).run();
-  recordActivity({ organisationId: project.organisationId, projectId: t.projectId, actorId: actor.id, kind: "task.comment", summary: `commented on ${t.key}`, targetType: "task", targetId: taskId, href: `/tasks/${taskId}`, internal });
+  db.insert(schema.taskComments).values({ id, taskId, authorId: actor.id, body, internal: isInternal }).run();
+  recordActivity({ organisationId: project.organisationId, projectId: t.projectId, actorId: actor.id, kind: "task.comment", summary: `commented on ${t.key}`, targetType: "task", targetId: taskId, href: `/tasks/${taskId}`, internal: isInternal || !t.clientVisible });
   const recipients = new Set(projectStaffIds(t.projectId, project.managerId));
   if (t.assigneeId) recipients.add(t.assigneeId);
   await notify({ recipientIds: [...recipients], category: "task", title: `New comment on ${t.key}`, body: body.slice(0, 120), href: `/tasks/${taskId}`, projectId: t.projectId, actorId: actor.id });
-  publish({ type: "task.updated", audience: { projectIds: [t.projectId] }, payload: { id: taskId, projectId: t.projectId } });
+  publish({ type: "task.updated", audience: (!isInternal && t.clientVisible) ? { projectIds: [t.projectId], staff: true } : { staff: true }, payload: { id: taskId, projectId: t.projectId } });
   return id;
 }
 

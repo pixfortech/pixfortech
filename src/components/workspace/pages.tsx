@@ -67,7 +67,7 @@ export async function RequestPage({ user, id, area }: { user: SessionUser; id: s
   const r = await getRequest(user, id);
   if (!r) notFound();
   const staff = isStaff(user);
-  const assignees = staff ? assignableUsers(user).filter((u) => !u.organisationId || u.organisationId === r.project.organisationId).filter((u) => ["super_admin", "admin", "project_manager", "team_member"].includes(u.role)) : [];
+  const assignees = staff ? assignableUsers(user).filter((u) => ["super_admin", "admin", "project_manager", "team_member"].includes(u.role)) : [];
   return (
     <div>
       <p className="mb-2 text-[0.75rem] text-bone-400"><Link href={`/${area}/requests`} className="hover:text-bone-50">Requests</Link> <span className="text-bone-600">/</span> <span className="num">{r.ref}</span></p>

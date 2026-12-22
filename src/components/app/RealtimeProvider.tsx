@@ -19,9 +19,15 @@ export const useRealtime = () => { const c = useContext(Ctx); if (!c) throw new 
 export function RealtimeProvider({ children, initialUnread, area, userId }: { children: ReactNode; initialUnread: number; area: "portal" | "admin"; userId: string }) {
   const router = useRouter();
   const [state, setState] = useState<RealtimeState>({ connected: false, unread: initialUnread, lastEventAt: 0 });
+  const [syncedInitialUnread, setSyncedInitialUnread] = useState(initialUnread);
+  if (syncedInitialUnread !== initialUnread) {
+    setSyncedInitialUnread(initialUnread);
+    setState((s) => ({ ...s, unread: initialUnread }));
+  }
   const [toasts, setToasts] = useState<Toast[]>([]);
   const listeners = useRef(new Set<Listener>());
   const refreshTimer = useRef(0);
+  const hadConnection = useRef(false);
   // Queue lives in refs and is never touched inside a state updater, so
   // StrictMode's double invocation cannot drop a toast. At most three show.
   const toastQueue = useRef<Toast[]>([]);
@@ -52,7 +58,12 @@ export function RealtimeProvider({ children, initialUnread, area, userId }: { ch
     const connect = () => {
       if (stopped) return;
       es = new EventSource("/api/realtime");
-      es.addEventListener("ready", () => { retry = 1000; setState((s) => ({ ...s, connected: true })); });
+      es.addEventListener("ready", () => {
+        retry = 1000;
+        setState((s) => ({ ...s, connected: true }));
+        if (hadConnection.current) scheduleRefresh();
+        hadConnection.current = true;
+      });
       es.onerror = () => {
         setState((s) => ({ ...s, connected: false }));
         es?.close();
@@ -65,7 +76,8 @@ export function RealtimeProvider({ children, initialUnread, area, userId }: { ch
         for (const l of listeners.current) l(type, data);
         if (type === "notification") {
           setState((s) => ({ ...s, unread: s.unread + 1 }));
-          const href = typeof data.href === "string" ? `/${area}${data.href}` : undefined;
+          const rawHref = typeof data.href === "string" ? data.href : undefined;
+          const href = !rawHref ? undefined : (rawHref === "/admin" || rawHref.startsWith("/admin/") || rawHref === "/portal" || rawHref.startsWith("/portal/")) ? rawHref : `/${area}${rawHref}`;
           toast({ title: String(data.title ?? "Update"), body: data.body ? String(data.body) : undefined, href, kind: String(data.category ?? "info") });
           if (data.browser && document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
             try { new Notification(String(data.title), { body: data.body ? String(data.body) : undefined, tag: String(data.id) }); } catch { /* ignore */ }
@@ -73,7 +85,7 @@ export function RealtimeProvider({ children, initialUnread, area, userId }: { ch
         }
         if (type !== "typing" && type !== "presence") scheduleRefresh();
       };
-      for (const t of ["notification", "message", "request.created", "request.updated", "task.created", "task.updated", "project.updated", "approval.updated", "file.created", "typing", "presence"]) es.addEventListener(t, handle(t));
+      for (const t of ["notification", "message", "request.created", "request.updated", "task.created", "task.updated", "project.updated", "approval.updated", "file.created", "release.published", "typing", "presence"]) es.addEventListener(t, handle(t));
     };
     connect();
     return () => { stopped = true; es?.close(); clearTimeout(refreshTimer.current); };

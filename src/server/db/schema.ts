@@ -188,8 +188,8 @@ export const taskComments = sqliteTable("task_comments", {
 // ---------------------------------------------------------------- requests
 export const REQUEST_TYPES = ["edit", "bug", "feature", "design", "content", "integration", "performance", "other"] as const;
 export const REQUEST_STATUSES = [
-  "submitted", "acknowledged", "under_review", "needs_clarification", "estimated", "approved", "scheduled",
-  "in_progress", "ready_for_review", "changes_requested", "completed", "closed", "rejected", "cancelled",
+  "submitted", "acknowledged", "under_review", "needs_clarification", "estimated", "approved", "scheduled", "on_hold",
+  "in_progress", "blocked", "ready_for_review", "changes_requested", "completed", "closed", "rejected", "cancelled",
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
@@ -210,10 +210,19 @@ export const requests = sqliteTable("requests", {
   assigneeId: text("assignee_id").references(() => users.id),
   estimate: text("estimate"),
   estimatedCompletion: ts("estimated_completion"),
+  /** Optional immutable staging release/build where this issue was reported. */
+  releaseId: text("release_id"),
+  /** Optional immutable staging release/build where the fix was published for retesting. */
+  fixedInReleaseId: text("fixed_in_release_id"),
+  /** Sanitised page path reported by the client (e.g. /menu/catering). */
+  pagePath: text("page_path"),
+  stepsToReproduce: text("steps_to_reproduce"),
+  expectedResult: text("expected_result"),
+  actualResult: text("actual_result"),
   createdAt: now(),
   updatedAt: updated(),
   closedAt: ts("closed_at"),
-}, (t) => [uniqueIndex("request_number_idx").on(t.number), index("request_project_idx").on(t.projectId), index("request_org_idx").on(t.organisationId), index("request_status_idx").on(t.status), index("request_assignee_idx").on(t.assigneeId)]);
+}, (t) => [uniqueIndex("request_number_idx").on(t.number), index("request_project_idx").on(t.projectId), index("request_org_idx").on(t.organisationId), index("request_status_idx").on(t.status), index("request_assignee_idx").on(t.assigneeId), index("request_release_idx").on(t.releaseId)]);
 
 export const requestComments = sqliteTable("request_comments", {
   id: text("id").primaryKey(),
@@ -293,13 +302,15 @@ export const approvals = sqliteTable("approvals", {
   description: text("description"),
   milestoneId: text("milestone_id").references(() => milestones.id, { onDelete: "set null" }),
   requestId: text("request_id").references(() => requests.id, { onDelete: "set null" }),
+  /** Optional immutable staging release/build ID; an approval for an old release never approves a newer build. */
+  releaseId: text("release_id"),
   versionLabel: text("version_label"),
   status: text("status", { enum: ["pending", "approved", "changes_requested", "withdrawn"] }).notNull().default("pending"),
   requestedById: text("requested_by_id").notNull().references(() => users.id),
   dueDate: ts("due_date"),
   createdAt: now(),
   decidedAt: ts("decided_at"),
-}, (t) => [index("approval_project_idx").on(t.projectId), index("approval_status_idx").on(t.status)]);
+}, (t) => [index("approval_project_idx").on(t.projectId), index("approval_status_idx").on(t.status), index("approval_release_idx").on(t.releaseId)]);
 
 export const approvalDecisions = sqliteTable("approval_decisions", {
   id: text("id").primaryKey(),
@@ -366,6 +377,95 @@ export const counters = sqliteTable("counters", {
   value: integer("value").notNull().default(0),
 });
 
+// ---------------------------------------------------------------- staging previews & automatic changelogs
+export const STAGING_PROVIDERS = ["vercel", "netlify", "cloudflare", "github_actions", "custom"] as const;
+export type StagingProvider = (typeof STAGING_PROVIDERS)[number];
+export const RELEASE_STATUSES = ["building", "ready", "failed", "cancelled", "expired", "withdrawn"] as const;
+export type ReleaseStatus = (typeof RELEASE_STATUSES)[number];
+export const RELEASE_STAGES = ["ready_for_review", "live_in_production"] as const;
+export type ReleaseStage = (typeof RELEASE_STAGES)[number];
+
+export const projectStagingConfigs = sqliteTable("project_staging_configs", {
+  projectId: text("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  /** Per-project feature flag. When false, the original dashboard works with previews disabled. */
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  provider: text("provider", { enum: STAGING_PROVIDERS }).notNull().default("custom"),
+  /** Explicit provider repository ID or owner/repo identifier. */
+  repositoryId: text("repository_id"),
+  /** Subdirectory path for shared repositories / monorepos. */
+  projectSubdir: text("project_subdir"),
+  /** JSON string[] of shared dependency paths in a shared repository. */
+  sharedDeps: text("shared_deps"),
+  /** Allowed branch or glob rule (e.g. "staging", "release/*"). */
+  branchRule: text("branch_rule").notNull().default("staging"),
+  /** Configured client-review environment name (e.g. "staging", "preview"). */
+  environment: text("environment").notNull().default("staging"),
+  /** Explicit hosting provider project/site ID. */
+  hostingProjectId: text("hosting_project_id"),
+  /** Exact allowed staging origin (scheme + host + optional port). */
+  allowedOrigin: text("allowed_origin"),
+  /** "iframe" for in-portal interactive preview; "new_tab" when upstream blocks framing. */
+  embedMode: text("embed_mode", { enum: ["iframe", "new_tab"] }).notNull().default("iframe"),
+  /** Optional per-project HMAC webhook secret (server-side only, never returned to clients). */
+  webhookSecret: text("webhook_secret"),
+  /** Currently active healthy release ID (never overwritten by failed/stale events). */
+  activeReleaseId: text("active_release_id"),
+  lastEventAt: ts("last_event_at"),
+  lastError: text("last_error"),
+  createdAt: now(),
+  updatedAt: updated(),
+}, (t) => [index("staging_provider_proj_idx").on(t.provider, t.hostingProjectId), index("staging_provider_repo_idx").on(t.provider, t.repositoryId)]);
+
+export const projectReleases = sqliteTable("project_releases", {
+  id: text("id").primaryKey(),
+  organisationId: text("organisation_id").notNull().references(() => organisations.id),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  environment: text("environment").notNull().default("staging"),
+  releaseStage: text("release_stage", { enum: RELEASE_STAGES }).notNull().default("ready_for_review"),
+  version: text("version").notNull(),
+  /** Immutable provider deployment identifier. */
+  deploymentId: text("deployment_id").notNull(),
+  commitSha: text("commit_sha"),
+  branch: text("branch"),
+  status: text("status", { enum: RELEASE_STATUSES }).notNull().default("building"),
+  /** Immutable build URL on the verified allowed origin; never a floating "latest" URL. */
+  previewUrl: text("preview_url"),
+  summary: text("summary").notNull(),
+  /** JSON: { added: string[], improved: string[], fixed: string[], removed: string[] } */
+  entriesJson: text("entries_json").notNull(),
+  testingInstructions: text("testing_instructions"),
+  /** JSON string[] of client-visible request IDs resolved in this release. */
+  linkedRequestIds: text("linked_request_ids"),
+  /** True when no safe structured details were supplied and a minimal entry was published. */
+  needsEnrichment: integer("needs_enrichment", { mode: "boolean" }).notNull().default(false),
+  isRollback: integer("is_rollback", { mode: "boolean" }).notNull().default(false),
+  rolledBackFromReleaseId: text("rolled_back_from_release_id"),
+  timezone: text("timezone").notNull().default("UTC"),
+  publishedAt: ts("published_at"),
+  /** Provider deployment timestamp for out-of-order / stale event detection. */
+  deployedAt: integer("deployed_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: ts("expires_at"),
+  createdAt: now(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("release_proj_env_deploy_idx").on(t.projectId, t.environment, t.deploymentId),
+  index("release_project_pub_idx").on(t.projectId, t.publishedAt),
+  index("release_org_idx").on(t.organisationId),
+]);
+
+export const releaseReads = sqliteTable("release_reads", {
+  releaseId: text("release_id").notNull().references(() => projectReleases.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  readAt: integer("read_at", { mode: "timestamp_ms" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.releaseId, t.userId] }), index("release_reads_user_idx").on(t.userId)]);
+
+export const releaseNotificationsSent = sqliteTable("release_notifications_sent", {
+  releaseId: text("release_id").notNull().references(() => projectReleases.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  notificationId: text("notification_id"),
+  sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.releaseId, t.userId] })]);
+
 export type User = typeof users.$inferSelect;
 export type Organisation = typeof organisations.$inferSelect;
 export type Project = typeof projects.$inferSelect;
@@ -376,3 +476,5 @@ export type FileRow = typeof files.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type Approval = typeof approvals.$inferSelect;
+export type ProjectStagingConfig = typeof projectStagingConfigs.$inferSelect;
+export type ProjectRelease = typeof projectReleases.$inferSelect;

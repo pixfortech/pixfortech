@@ -1,11 +1,14 @@
 // Authenticated product QA: login, portal, admin, isolation, request flow with realtime.
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 const base = process.argv[2] ?? "http://localhost:3000";
-const out = "/tmp/claude-0/-home-user-pixfortech/b9fe4a5d-cca4-5894-8a93-ccba0580142b/scratchpad/shots/app";
+const out = process.env.QA_OUT_DIR ?? path.join(os.tmpdir(), "pixelforge-qa", "app");
 mkdirSync(out, { recursive: true });
 const PASSWORD = "forge-demo-2026!";
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--no-sandbox"] });
+const executablePath = [process.env.PLAYWRIGHT_EXECUTABLE_PATH, "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"].find((p) => p && existsSync(p));
+const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ["--no-sandbox"] });
 const errors = [];
 const W = Number(process.env.W ?? 1366);
 async function login(email, vw = W) {

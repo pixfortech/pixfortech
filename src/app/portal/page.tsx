@@ -8,6 +8,7 @@ import { listConversations } from "@/server/services/messages";
 import { listActivity } from "@/server/services/activity";
 import { accessibleProjectIds } from "@/server/services/access";
 import { listMilestones } from "@/server/services/projects";
+import { projectReleaseSummaries } from "@/server/services/releases";
 import { AppButton, Card, CardHeader, PageTitle, Stat, Badge, fmtDate, humanise, statusTone } from "@/components/app/primitives";
 import { ProjectCards, RequestList } from "@/components/workspace/lists";
 import { ActivityFeed } from "@/components/workspace/ActivityFeed";
@@ -18,6 +19,7 @@ export default async function PortalHome() {
   const [projects, requests, approvals, files, conversations, ids] = await Promise.all([
     listProjects(user), listRequests(user, { open: true }), listApprovals(user, { status: "pending" }), listFiles(user), listConversations(user), accessibleProjectIds(user),
   ]);
+  const releaseSummaries = await projectReleaseSummaries(user, ids);
   const activity = listActivity(user, { projectIds: ids, limit: 10 });
   const active = projects.filter((p) => !["completed", "on_hold"].includes(p.status));
   const overall = active.length ? Math.round(active.reduce((s, p) => s + p.progress, 0) / active.length) : 0;
@@ -48,7 +50,7 @@ export default async function PortalHome() {
         </Card>
       )}
 
-      <section className="mt-8"><h2 className="mb-3 text-[0.9375rem] font-semibold">Your projects</h2><ProjectCards projects={active.length ? active : projects} area="portal" /></section>
+      <section className="mt-8"><h2 className="mb-3 text-[0.9375rem] font-semibold">Your projects</h2><ProjectCards projects={active.length ? active : projects} area="portal" releaseSummaries={releaseSummaries} /></section>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
         <Card><CardHeader title="Upcoming milestones" />

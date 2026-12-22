@@ -4,23 +4,65 @@ import { Avatar, Badge, dueTone, fmtDate, humanise, priorityTone, Progress, Proj
 export type ProjectRow = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; targetDate: Date | null; updatedAt: Date; pixelTheme: string | null; organisationName: string; managerName: string | null };
 const STATUS: Record<string, string> = { lead: "Lead", discovery: "Discovery", planning: "Planning", design: "Design", development: "Development", internal_qa: "Internal QA", client_review: "Client review", changes_requested: "Changes requested", final_qa: "Final QA", deployment: "Deployment", maintenance: "Maintenance", completed: "Completed", on_hold: "On hold" };
 
-export function ProjectCards({ projects, area }: { projects: ProjectRow[]; area: "portal" | "admin" }) {
+export type ProjectReleaseSummary = {
+  enabled: boolean;
+  activeReleaseId: string | null;
+  latestVersion: string | null;
+  latestSummary: string | null;
+  latestPublishedAt: Date | null;
+  latestStage: "ready_for_review" | "live_in_production" | null;
+  unreadUpdates: number;
+  previewAvailable: boolean;
+};
+
+export function ProjectCards({ projects, area, releaseSummaries }: { projects: ProjectRow[]; area: "portal" | "admin"; releaseSummaries?: Map<string, ProjectReleaseSummary> }) {
   if (!projects.length) return <EmptyState title="Nothing on the anvil yet" body={area === "admin" ? "Create the first project to start tracking work." : "Your projects will appear here as soon as the team sets them up."} />;
   return (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {projects.map((p) => (
-        <li key={p.id}>
-          <Link href={`/${area}/projects/${p.id}`} className="flex h-full flex-col rounded-lg border border-line bg-ink-850/60 p-4 transition-colors hover:border-line-strong hover:bg-ink-850">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2.5"><ProjectMark theme={p.pixelTheme} size={22} /><div className="min-w-0"><p className="truncate font-medium text-bone-50">{p.title}</p><p className="num text-[0.75rem] text-bone-400">{p.code}{area === "admin" ? ` · ${p.organisationName}` : ""}</p></div></div>
-              <Badge tone={p.health === "on_track" ? "good" : p.health === "at_risk" ? "warn" : "bad"} dot>{humanise(p.health)}</Badge>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[0.75rem]"><Badge tone={statusTone(p.status)}>{STATUS[p.status] ?? humanise(p.status)}</Badge>{p.phase && <span className="text-bone-400">{p.phase}</span>}</div>
-            <Progress value={p.progress} className="mt-4" label={`${p.title} progress`} />
-            <p className="mt-3 flex items-center justify-between text-[0.75rem] text-bone-400"><span>Target {fmtDate(p.targetDate)}</span><span>{p.managerName ? `PM ${p.managerName.split(" ")[0]}` : ""}</span></p>
-          </Link>
-        </li>
-      ))}
+      {projects.map((p) => {
+        const rel = releaseSummaries?.get(p.id);
+        return (
+          <li key={p.id} className="flex flex-col rounded-lg border border-line bg-ink-850/60 p-4 transition-colors hover:border-line-strong hover:bg-ink-850">
+            <Link href={`/${area}/projects/${p.id}`} className="flex flex-1 flex-col">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5"><ProjectMark theme={p.pixelTheme} size={22} /><div className="min-w-0"><p className="truncate font-medium text-bone-50">{p.title}</p><p className="num text-[0.75rem] text-bone-400">{p.code}{area === "admin" ? ` · ${p.organisationName}` : ""}</p></div></div>
+                <Badge tone={p.health === "on_track" ? "good" : p.health === "at_risk" ? "warn" : "bad"} dot>{humanise(p.health)}</Badge>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[0.75rem]">
+                <Badge tone={statusTone(p.status)}>{STATUS[p.status] ?? humanise(p.status)}</Badge>
+                {p.phase && <span className="text-bone-400">{p.phase}</span>}
+                {rel?.enabled && rel.unreadUpdates > 0 && (
+                  <Badge tone="hot" data-testid={`project-unread-${p.id}`}>
+                    {rel.unreadUpdates} new update{rel.unreadUpdates === 1 ? "" : "s"}
+                  </Badge>
+                )}
+              </div>
+              {rel?.enabled && rel.latestVersion && (
+                <div className="mt-3 rounded-md border border-line-faint bg-ink-900/70 px-3 py-2 text-[0.75rem]">
+                  <p className="flex flex-wrap items-center justify-between gap-1 text-bone-200">
+                    <span className="font-medium text-bone-50">Version {rel.latestVersion}</span>
+                    <span className="num text-bone-400">{fmtDate(rel.latestPublishedAt)}</span>
+                  </p>
+                  {rel.latestSummary && <p className="mt-0.5 truncate text-bone-400">{rel.latestSummary}</p>}
+                </div>
+              )}
+              <Progress value={p.progress} className="mt-4" label={`${p.title} progress`} />
+              <p className="mt-3 flex items-center justify-between text-[0.75rem] text-bone-400"><span>Target {fmtDate(p.targetDate)}</span><span>{p.managerName ? `PM ${p.managerName.split(" ")[0]}` : ""}</span></p>
+            </Link>
+            {rel?.enabled && rel.previewAvailable && (
+              <div className="mt-3 border-t border-line-faint pt-3">
+                <Link
+                  href={`/${area}/projects/${p.id}?test=1#live-preview`}
+                  data-testid={`card-test-website-${p.id}`}
+                  className="inline-flex h-8 w-full items-center justify-center rounded-md bg-forge-500 px-3 text-[0.8125rem] font-medium text-ink-950 transition-colors hover:bg-forge-400"
+                >
+                  Test website
+                </Link>
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -52,7 +94,7 @@ export function ProjectTable({ projects, area }: { projects: ProjectRow[]; area:
 }
 
 export type RequestRow = { id: string; ref: string; title: string; type: string; status: string; priority: string; projectCode: string; projectTitle: string; projectId: string; updatedAt: Date; createdAt: Date; requester: { name: string; image: string | null } | null; assignee: { name: string; image: string | null } | null };
-const RLABEL: Record<string, string> = { submitted: "Submitted", acknowledged: "Acknowledged", under_review: "Under review", needs_clarification: "Needs clarification", estimated: "Estimated", approved: "Approved", scheduled: "Scheduled", in_progress: "In progress", ready_for_review: "Ready for review", changes_requested: "Changes requested", completed: "Completed", closed: "Closed", rejected: "Rejected", cancelled: "Cancelled" };
+const RLABEL: Record<string, string> = { submitted: "Submitted", acknowledged: "Acknowledged", under_review: "Under review", needs_clarification: "Needs clarification", estimated: "Estimated", approved: "Approved", scheduled: "Scheduled", on_hold: "On hold", in_progress: "In progress", blocked: "Blocked", ready_for_review: "Ready for review", changes_requested: "Changes requested", completed: "Completed", closed: "Closed", rejected: "Rejected", cancelled: "Cancelled" };
 const TLABEL: Record<string, string> = { edit: "Edit", bug: "Bug", feature: "Feature", design: "Design", content: "Content", integration: "Integration", performance: "Performance", other: "Other" };
 
 export function RequestList({ requests, area, emptyTitle = "No requests yet", emptyBody = "When something needs changing, submit a request and it will be tracked here from submission to completion." }: { requests: RequestRow[]; area: "portal" | "admin"; emptyTitle?: string; emptyBody?: string }) {

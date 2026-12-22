@@ -37,9 +37,11 @@ export function NotificationBell({ items, area }: { items: NotificationItem[]; a
           </div>
           <ul className="max-h-[22rem] overflow-y-auto">
             {items.length === 0 && <li className="px-4 py-8 text-center text-[0.8125rem] text-bone-400">All quiet in the forge.</li>}
-            {items.slice(0, 12).map((n) => (
+            {items.slice(0, 12).map((n) => {
+              const targetHref = !n.href ? `/${area}/notifications` : (n.href === "/admin" || n.href.startsWith("/admin/") || n.href === "/portal" || n.href.startsWith("/portal/")) ? n.href : `/${area}${n.href}`;
+              return (
               <li key={n.id} className={cn("border-b border-line-faint last:border-0", !n.readAt && "bg-forge-500/5")}>
-                <Link href={n.href ? `/${area}${n.href}` : `/${area}/notifications`} onClick={() => { setOpen(false); if (!n.readAt) { start(async () => { await markNotificationReadAction({ id: n.id }); setUnread((u) => Math.max(0, u - 1)); }); } }} className="flex gap-3 px-4 py-3 hover:bg-bone-50/5">
+                <Link href={targetHref} onClick={() => { setOpen(false); if (!n.readAt) { start(async () => { await markNotificationReadAction({ id: n.id }); setUnread((u) => Math.max(0, u - 1)); }); } }} className="flex gap-3 px-4 py-3 hover:bg-bone-50/5">
                   <span className={cn("mt-1.5 h-2 w-2 shrink-0", n.readAt ? "bg-line-strong" : "bg-forge-500")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[0.8125rem] font-medium text-bone-50">{n.title}</span>
@@ -48,7 +50,8 @@ export function NotificationBell({ items, area }: { items: NotificationItem[]; a
                   </span>
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <div className="border-t border-line px-4 py-2 text-right"><Link href={`/${area}/notifications`} onClick={() => setOpen(false)} className="text-[0.75rem] font-medium text-forge-300 hover:text-forge-400">All notifications →</Link></div>
         </div>

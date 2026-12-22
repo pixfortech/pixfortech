@@ -96,7 +96,7 @@ export function AppShell({ area, nav, user, notifications, children, searchLinks
             <Link href={`/${area}/profile`} className="hidden rounded-md p-1 hover:bg-bone-50/5 sm:block" aria-label="Your profile"><Avatar name={user.name} image={user.image} size={28} /></Link>
           </div>
         </header>
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
       <CommandPalette area={area} links={searchLinks} />
     </div>

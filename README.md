@@ -71,7 +71,8 @@ Without `RESEND_API_KEY`, verification, reset and invitation emails are printed 
 - Use `STORAGE_DRIVER=s3` with a private bucket, or mount a persistent volume at `STORAGE_DIR`.
 - Set `REQUIRE_EMAIL_VERIFICATION=true` and create the first super admin with the seed script or by inviting through `/admin/team`.
 - Serve behind HTTPS; cookies are `Secure` in production and sessions are stored server-side.
-- Run `npm run qa:app` against a seeded instance for the end-to-end auth, isolation and realtime checks.
+- Run `npm run qa:app` and `npm run qa:staging` against a seeded instance for end-to-end auth, isolation, realtime, private staging preview, and automatic changelog checks.
+- See `docs/staging-integration.md` and `integrations/github-actions-staging-notify.yml` for per-project staging setup, webhook signing, and rollback instructions.
 
 ## The pixel system
 

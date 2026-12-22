@@ -40,7 +40,7 @@ export async function storeFile(actor: Actor, target: FileTarget, name: string, 
     const recipients = isStaff(actor) ? (clientVisible ? projectClientIds(project.id, project.organisationId) : []) : projectStaffIds(project.id, project.managerId);
     await notify({ recipientIds: recipients, category: "file", title: `New file on ${project.code}`, body: safeName, href: `/projects/${project.id}/files`, projectId: project.id, actorId: actor.id });
   }
-  publish({ type: "file.created", audience: { projectIds: [project.id] }, payload: { id, projectId: project.id } });
+  publish({ type: "file.created", audience: clientVisible ? { projectIds: [project.id], staff: true } : { staff: true }, payload: { id, projectId: project.id } });
   return { id, name: safeName, mime: v.mime, size: buf.length };
 }
 

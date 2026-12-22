@@ -159,7 +159,7 @@ notif(pm, "request", "New change request · PF-REQ-0141", "Northbank storefront 
 notif(pm, "approval", "Awaiting decision: Page build and content", "Brand site and design system", `/projects/${p2}/approvals`, p2, null, now - 2 * day, now - 1 * day);
 notif(clientAdminA, "approval", "Approval requested: Page build and content", "Brand site and design system · Milestone", `/projects/${p2}/approvals`, p2, pm, now - 2 * day);
 notif(clientAdminA, "request", "PF-REQ-0139 is now In progress", "Move the mobile navigation CTA above the menu items", `/requests/${r1}`, p1, pm, now - 4 * day, now - 3 * day);
-notif(dev, "task", "You were assigned PF-0041-1", "Product page template with metafield blocks", "/admin/tasks", p1, pm, now - 9 * day, now - 8 * day);
+notif(dev, "task", "You were assigned PF-0041-1", "Product page template with metafield blocks", "/tasks", p1, pm, now - 9 * day, now - 8 * day);
 
 // Activity
 const act = (org, pid, actor, kind, summary, at, internal = 0) => ins("activity_events", { id: id(), organisation_id: org, project_id: pid, actor_id: actor, kind, summary, internal, created_at: at });

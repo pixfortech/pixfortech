@@ -10,7 +10,7 @@ export type RealtimeEvent = {
   id: string;
   type:
     | "notification" | "message" | "request.updated" | "request.created" | "task.updated" | "task.created"
-    | "project.updated" | "approval.updated" | "file.created" | "typing" | "presence";
+    | "project.updated" | "approval.updated" | "file.created" | "release.published" | "typing" | "presence";
   at: number;
   /** Delivery targets. A subscriber receives the event when any match. */
   audience: { userIds?: string[]; projectIds?: string[]; organisationIds?: string[]; staff?: boolean };

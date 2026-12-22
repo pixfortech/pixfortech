@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 type Person = { id: string; name: string; image: string | null; role?: string } | null;
 export type RequestView = {
   id: string; ref: string; title: string; type: string; status: string; priority: string; description: string; area: string | null; reason: string | null; desiredDate: Date | null; estimate: string | null; estimatedCompletion: Date | null; createdAt: Date; updatedAt: Date;
+  releaseId?: string | null; fixedInReleaseId?: string | null; pagePath?: string | null; stepsToReproduce?: string | null; expectedResult?: string | null; actualResult?: string | null;
+  reportedRelease?: { id: string; version: string; deploymentId: string; status: string } | null;
+  fixedInRelease?: { id: string; version: string; deploymentId: string; status: string } | null;
   project: { id: string; code: string; title: string; organisationId: string; managerId: string | null };
   requester: Person; assignee: Person; transitions: string[];
   comments: { id: string; body: string; internal: boolean; createdAt: Date; authorId: string; authorName: string; authorImage: string | null; authorRole: string }[];
@@ -43,6 +46,23 @@ export function RequestDetail({ r, area, staff, currentUserId, assignees }: { r:
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <div className="flex flex-col gap-6 lg:col-span-8">
+        {r.fixedInRelease && (
+          <Card className="border-[#7ed0a2]/40 bg-[#7ed0a2]/5 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[0.875rem] font-semibold text-bone-50">
+                  Fix published in Version {r.fixedInRelease.version}
+                </p>
+                <p className="text-[0.8125rem] text-bone-400">
+                  Build <span className="num">{r.fixedInRelease.deploymentId}</span> is ready to retest on the live preview.
+                </p>
+              </div>
+              <AppButton size="sm" href={`/${area}/projects/${r.project.id}?test=1#live-preview`}>
+                Retest on live preview →
+              </AppButton>
+            </div>
+          </Card>
+        )}
         {/* Pipeline */}
         <Card className="p-5">
           <ol className="flex flex-wrap items-center gap-2 text-[0.75rem]" aria-label="Request pipeline">
@@ -70,9 +90,18 @@ export function RequestDetail({ r, area, staff, currentUserId, assignees }: { r:
         </Card>
 
         <Card>
-          <CardHeader title="Description" description={`${TYPE[r.type]} · submitted ${fmtDate(r.createdAt, true)}`} />
+          <CardHeader title="Description" description={`${TYPE[r.type]} · submitted ${fmtDate(r.createdAt, true)}${r.reportedRelease ? ` · Version ${r.reportedRelease.version} (${r.reportedRelease.deploymentId})` : ""}`} />
           <div className="px-5 pb-5">
             <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed text-bone-200">{r.description}</p>
+            {(r.pagePath || r.stepsToReproduce || r.expectedResult || r.actualResult) && (
+              <dl className="mt-4 grid gap-3 rounded-md border border-line bg-ink-900 p-3.5 text-[0.8125rem] sm:grid-cols-2">
+                {r.pagePath && <div><dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Page path</dt><dd className="mt-0.5 font-mono text-bone-200">{r.pagePath}</dd></div>}
+                {r.reportedRelease && <div><dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Reported build</dt><dd className="mt-0.5 text-bone-200">Version {r.reportedRelease.version} ({r.reportedRelease.deploymentId})</dd></div>}
+                {r.stepsToReproduce && <div className="sm:col-span-2"><dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Steps to reproduce</dt><dd className="mt-0.5 whitespace-pre-wrap text-bone-200">{r.stepsToReproduce}</dd></div>}
+                {r.expectedResult && <div><dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Expected result</dt><dd className="mt-0.5 text-bone-200">{r.expectedResult}</dd></div>}
+                {r.actualResult && <div><dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Actual result</dt><dd className="mt-0.5 text-bone-200">{r.actualResult}</dd></div>}
+              </dl>
+            )}
             {r.reason && <div className="mt-4 rounded-md border border-line bg-ink-900 p-3 text-[0.8125rem]"><p className="mb-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-bone-400">Why it matters</p><p className="text-bone-200">{r.reason}</p></div>}
           </div>
         </Card>

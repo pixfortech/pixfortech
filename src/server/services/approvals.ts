@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "../db";
 import { canDecideApprovals, isStaff, type Actor } from "../auth/permissions";
 import { AuthError } from "../auth/session";
@@ -18,7 +18,7 @@ export async function listApprovals(actor: Actor, filter: { projectId?: string; 
   if (filter.status) conds.push(eq(schema.approvals.status, filter.status as "pending"));
   const rows = db.select({
     id: schema.approvals.id, type: schema.approvals.type, title: schema.approvals.title, description: schema.approvals.description, status: schema.approvals.status, versionLabel: schema.approvals.versionLabel,
-    dueDate: schema.approvals.dueDate, createdAt: schema.approvals.createdAt, decidedAt: schema.approvals.decidedAt, projectId: schema.approvals.projectId, requestId: schema.approvals.requestId, milestoneId: schema.approvals.milestoneId,
+    dueDate: schema.approvals.dueDate, createdAt: schema.approvals.createdAt, decidedAt: schema.approvals.decidedAt, projectId: schema.approvals.projectId, requestId: schema.approvals.requestId, milestoneId: schema.approvals.milestoneId, releaseId: schema.approvals.releaseId,
     requestedById: schema.approvals.requestedById, projectCode: schema.projects.code, projectTitle: schema.projects.title,
   }).from(schema.approvals).innerJoin(schema.projects, eq(schema.projects.id, schema.approvals.projectId)).where(and(...conds)).orderBy(desc(schema.approvals.createdAt)).all();
   const people = usersByIds([...new Set(rows.map((r) => r.requestedById))]);
@@ -32,7 +32,9 @@ export async function getApproval(actor: Actor, id: string) {
   if (!project) return null;
   const decisions = db.select({ id: schema.approvalDecisions.id, decision: schema.approvalDecisions.decision, comment: schema.approvalDecisions.comment, versionLabel: schema.approvalDecisions.versionLabel, createdAt: schema.approvalDecisions.createdAt, userName: schema.users.name, userImage: schema.users.image })
     .from(schema.approvalDecisions).innerJoin(schema.users, eq(schema.users.id, schema.approvalDecisions.userId)).where(eq(schema.approvalDecisions.approvalId, id)).orderBy(asc(schema.approvalDecisions.createdAt)).all();
-  const files = db.select().from(schema.files).where(eq(schema.files.approvalId, id)).all();
+  const fileConds = [eq(schema.files.approvalId, id), isNull(schema.files.deletedAt)];
+  if (!isStaff(actor)) fileConds.push(eq(schema.files.clientVisible, true));
+  const files = db.select().from(schema.files).where(and(...fileConds)).all();
   return { ...a, project, decisions, files, requestedBy: usersByIds([a.requestedById])[0] ?? null };
 }
 

@@ -6,21 +6,46 @@ import { listTasks } from "@/server/services/tasks";
 import { listActivity } from "@/server/services/activity";
 import { listApprovals } from "@/server/services/approvals";
 import { listFiles } from "@/server/services/files";
-import { isStaff } from "@/server/auth/permissions";
+import { listProjectReleases } from "@/server/services/releases";
+import { canDecideApprovals, isStaff } from "@/server/auth/permissions";
 import { Avatar, Badge, Card, CardHeader, fmtDate, humanise, Progress, Stat, statusTone } from "@/components/app/primitives";
 import { RequestList, TaskList } from "./lists";
 import { ActivityFeed } from "./ActivityFeed";
 import { FileList } from "./FileList";
+import { LivePreviewPanel } from "./LivePreviewPanel";
 
 export async function ProjectOverview({ user, project, area }: { user: SessionUser; project: Awaited<ReturnType<typeof getProject>>; area: "portal" | "admin" }) {
   const staff = isStaff(user);
-  const [milestones, requests, tasks, approvals, files] = await Promise.all([listMilestones(user, project.id), listRequests(user, { projectId: project.id, open: true }), listTasks(user, { projectId: project.id }), listApprovals(user, { projectId: project.id, status: "pending" }), listFiles(user, { projectId: project.id })]);
+  const [milestones, requests, tasks, approvals, allApprovals, files, releaseData] = await Promise.all([
+    listMilestones(user, project.id),
+    listRequests(user, { projectId: project.id, open: true }),
+    listTasks(user, { projectId: project.id }),
+    listApprovals(user, { projectId: project.id, status: "pending" }),
+    listApprovals(user, { projectId: project.id }),
+    listFiles(user, { projectId: project.id }),
+    listProjectReleases(user, project.id),
+  ]);
+  const releaseApprovals: Record<string, { status: string; decidedAt: Date | null }> = {};
+  for (const a of allApprovals) {
+    if (a.releaseId) releaseApprovals[a.releaseId] = { status: a.status, decidedAt: a.decidedAt };
+  }
   const activity = listActivity(user, { projectIds: [project.id], limit: 8 });
   const openTasks = tasks.filter((t) => t.status !== "done");
   const next = milestones.find((m) => m.status !== "completed");
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      <div className="flex flex-col gap-6 lg:col-span-8">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+        <LivePreviewPanel
+          project={{ id: project.id, code: project.code, title: project.title }}
+          area={area}
+          staff={staff}
+          canApprove={canDecideApprovals(user)}
+          config={releaseData.config}
+          releases={releaseData.releases}
+          latestBuilding={releaseData.latestBuilding ? { version: releaseData.latestBuilding.version, deploymentId: releaseData.latestBuilding.deploymentId } : null}
+          latestFailed={releaseData.latestFailed ? { version: releaseData.latestFailed.version, deploymentId: releaseData.latestFailed.deploymentId } : null}
+          releaseApprovals={releaseApprovals}
+        />
         {project.summary && <Card className="p-5"><p className="text-[0.9375rem] leading-relaxed text-bone-200">{project.summary}</p></Card>}
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat label="Open requests" value={requests.length} href={`/${area}/projects/${project.id}/requests`} />

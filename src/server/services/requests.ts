@@ -64,22 +64,40 @@ export async function getRequest(actor: Actor, id: string) {
   const approvals = db.select().from(schema.approvals).where(eq(schema.approvals.requestId, id)).all();
   const people = usersByIds([full.requesterId, full.assigneeId].filter((x): x is string => Boolean(x)));
   const thread = db.select({ id: schema.conversations.id }).from(schema.conversations).where(eq(schema.conversations.requestId, id)).get();
+  const releaseIds = [full.releaseId, full.fixedInReleaseId].filter((x): x is string => Boolean(x));
+  const relRows = releaseIds.length
+    ? db.select({ id: schema.projectReleases.id, version: schema.projectReleases.version, deploymentId: schema.projectReleases.deploymentId, status: schema.projectReleases.status })
+        .from(schema.projectReleases).where(inArray(schema.projectReleases.id, releaseIds)).all()
+    : [];
   return {
     ...full, ref: requestCode(full.number), project, requester: people.find((p) => p.id === full.requesterId) ?? null, assignee: people.find((p) => p.id === full.assigneeId) ?? null,
+    reportedRelease: full.releaseId ? relRows.find((rel) => rel.id === full.releaseId) ?? null : null,
+    fixedInRelease: full.fixedInReleaseId ? relRows.find((rel) => rel.id === full.fixedInReleaseId) ?? null : null,
     comments, files, tasks, history, approvals, conversationId: thread?.id ?? null, transitions: allowedRequestTransitions(actor, full.status),
   };
 }
 
-export type RequestInput = { projectId: string; title: string; type: (typeof schema.REQUEST_TYPES)[number]; description: string; area?: string; priority?: (typeof schema.PRIORITIES)[number]; reason?: string; desiredDate?: Date | null };
+export type RequestInput = {
+  projectId: string; title: string; type: (typeof schema.REQUEST_TYPES)[number]; description: string;
+  area?: string; priority?: (typeof schema.PRIORITIES)[number]; reason?: string; desiredDate?: Date | null;
+  releaseId?: string | null; pagePath?: string | null; stepsToReproduce?: string | null; expectedResult?: string | null; actualResult?: string | null;
+};
 
 export async function createRequest(actor: Actor, input: RequestInput) {
   const project = await requireProject(actor, input.projectId);
   const id = uid();
   const number = nextNumber("request");
   const ref = requestCode(number);
+  let verifiedReleaseId: string | null = null;
+  if (input.releaseId) {
+    const rel = db.select({ id: schema.projectReleases.id }).from(schema.projectReleases)
+      .where(and(eq(schema.projectReleases.id, input.releaseId), eq(schema.projectReleases.projectId, project.id))).get();
+    if (rel) verifiedReleaseId = rel.id;
+  }
   db.insert(schema.requests).values({
     id, organisationId: project.organisationId, projectId: project.id, number, title: input.title, type: input.type, description: input.description, area: input.area ?? null,
     priority: input.priority ?? "medium", reason: input.reason ?? null, desiredDate: input.desiredDate ?? null, requesterId: actor.id, assigneeId: project.managerId ?? null,
+    releaseId: verifiedReleaseId, pagePath: input.pagePath ?? null, stepsToReproduce: input.stepsToReproduce ?? null, expectedResult: input.expectedResult ?? null, actualResult: input.actualResult ?? null,
   }).run();
   db.insert(schema.conversations).values({ id: uid(), organisationId: project.organisationId, projectId: project.id, requestId: id, title: `${ref} · ${input.title}`, internal: false }).run();
   recordActivity({ organisationId: project.organisationId, projectId: project.id, actorId: actor.id, kind: "request.created", summary: `submitted ${ref} “${input.title}”`, targetType: "request", targetId: id, href: `/requests/${id}` });

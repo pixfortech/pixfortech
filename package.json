@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:seed": "node scripts/seed.mjs",
     "qa:app": "node scripts/app-qa.mjs",
-    "qa:forge": "node scripts/forge-qa.mjs"
+    "qa:forge": "node scripts/forge-qa.mjs",
+    "qa:staging": "node scripts/staging-e2e.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

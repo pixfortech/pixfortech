@@ -31,7 +31,12 @@ export function newStorageKey(ext: string): string {
   return `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${randomBytes(16).toString("hex")}${safeExt ? "." + safeExt : ""}`;
 }
 
-const secret = () => process.env.FILE_URL_SECRET ?? process.env.BETTER_AUTH_SECRET ?? "development-only-secret-change-me-please";
+const secret = () => {
+  const s = process.env.FILE_URL_SECRET ?? process.env.BETTER_AUTH_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("FILE_URL_SECRET or BETTER_AUTH_SECRET must be set in production.");
+  return "development-only-secret-change-me-please";
+};
 
 /** Signed, expiring download token so links can be shared inside the app safely. */
 export function signDownload(fileId: string, userId: string, ttlSeconds = 600): string {
