@@ -24,10 +24,10 @@ export default function WorkPage() {
       />
       <section className="section-y" aria-label="Projects">
         <Container>
-          <div className="grid gap-x-8 gap-y-14 lg:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-14 md:grid-cols-2">
             {projects.map((p, i) => (
-              <Reveal key={p.slug} delay={(i % 2) * 0.05} className={i === 0 ? "lg:col-span-2" : ""}>
-                <ProjectCard project={p} priority={i === 0} wide={i === 0} headingLevel="h2" />
+              <Reveal key={p.slug} delay={(i % 2) * 0.05}>
+                <ProjectCard project={p} priority={i < 2} headingLevel="h2" />
               </Reveal>
             ))}
           </div>

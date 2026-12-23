@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePixel } from "@/pixel/context";
@@ -13,8 +14,15 @@ import { PixelBrandLogo } from "./PixelBrandLogo";
 export function ProjectCard({ project, priority = false, className, wide = false, headingLevel = "h3" }: { project: Project; priority?: boolean; className?: string; wide?: boolean; headingLevel?: "h2" | "h3" }) {
   const Heading = headingLevel;
   const { preview } = usePixel();
-  const enter = () => preview(project.pixelTheme);
-  const leave = () => preview(null);
+  const [hovered, setHovered] = useState(false);
+  const enter = () => {
+    setHovered(true);
+    preview(project.pixelTheme);
+  };
+  const leave = () => {
+    setHovered(false);
+    preview(null);
+  };
   const tags = project.tags ?? technologyNames(project.technologies);
   const host = project.url ? new URL(project.url).host.replace(/^www\./, "") : null;
   return (
@@ -28,6 +36,7 @@ export function ProjectCard({ project, priority = false, className, wide = false
               title={project.title}
               accent={project.pixelTheme.primary}
               size="card"
+              revealed={hovered}
             />
           ) : (
             <Image

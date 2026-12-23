@@ -64,6 +64,7 @@ export const projects: Project[] = [
     url: "https://sd18sports.com/",
     cta: "Inspect the build",
     pipLine: "I can optimise the website. Your cover drive is between you and your coach.",
+    brandLogo: { src: "/work/sd18-logo.png", alt: "SD18 Sports official logo", width: 200, height: 200 },
     cover: { src: "/work/sd18.svg", alt: "Abstract pixel composition in red, ink and white, cut like a seam across a pitch", width: 1600, height: 1200 },
     placeholder: false,
     published: true,
