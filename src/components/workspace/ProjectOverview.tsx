@@ -125,7 +125,31 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
         {(staff || openTasks.length > 0) && <section><div className="mb-3 flex items-center justify-between"><h2 className="text-[0.9375rem] font-semibold">{staff ? "Tasks" : "Work in progress"}</h2>{staff && <Link href={`/admin/projects/${project.id}/tasks`} className="text-[0.75rem] text-forge-300">Board</Link>}</div><TaskList tasks={openTasks.slice(0, 6)} area={area} emptyTitle="No open tasks" emptyBody="Everything is done or nothing is planned yet." /></section>}
       </div>
       <aside className="flex flex-col gap-6 lg:col-span-4">
-        <Card><CardHeader title="Team" /><ul className="flex flex-col gap-2 px-5 pb-5">{project.manager && <li className="flex items-center gap-2 text-[0.8125rem]"><Avatar name={project.manager.name} image={project.manager.image} size={22} /><span className="text-bone-50">{project.manager.name}</span><span className="text-bone-400">· Project manager</span></li>}{project.members.filter((m) => m.projectRole !== "client").map((m) => <li key={m.id} className="flex items-center gap-2 text-[0.8125rem]"><Avatar name={m.name} image={m.image} size={22} /><span className="text-bone-50">{m.name}</span><span className="text-bone-400">· {m.title ?? humanise(m.role)}</span></li>)}</ul></Card>
+        <Card>
+          <CardHeader title="Team" />
+          <ul className="flex flex-col gap-2 px-5 pb-5">
+            {project.manager && (
+              <li className="flex items-center gap-2 text-[0.8125rem]">
+                <Avatar name={project.manager.name} image={project.manager.image} size={22} />
+                <span className="text-bone-50">{project.manager.name}</span>
+                <span className="text-bone-400">
+                  · {project.manager.role === "super_admin" ? "Super Admin" : (project.manager.title ?? "Project manager")}
+                </span>
+              </li>
+            )}
+            {project.members
+              .filter((m) => m.projectRole !== "client" && m.id !== project.manager?.id)
+              .map((m) => (
+                <li key={m.id} className="flex items-center gap-2 text-[0.8125rem]">
+                  <Avatar name={m.name} image={m.image} size={22} />
+                  <span className="text-bone-50">{m.name}</span>
+                  <span className="text-bone-400">
+                    · {m.role === "super_admin" ? "Super Admin" : (m.title ?? humanise(m.role))}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </Card>
         <Card><CardHeader title="Latest files" action={<Link href={`/${area}/projects/${project.id}/files`} className="text-[0.75rem] text-forge-300">All</Link>} /><div className="px-5 pb-5"><FileList files={files.slice(0, 4)} staff={staff} currentUserId={user.id} /></div></Card>
         <Card><CardHeader title="Activity" action={<Link href={`/${area}/projects/${project.id}/activity`} className="text-[0.75rem] text-forge-300">All</Link>} /><div className="px-5 pb-5"><ActivityFeed items={activity} area={area} compact /></div></Card>
       </aside>
