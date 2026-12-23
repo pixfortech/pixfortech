@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "../db";
 import { AuthError } from "../auth/session";
 import { isAdmin, isStaff, type Actor } from "../auth/permissions";
@@ -278,4 +278,270 @@ export async function avatarFor(viewer: Actor | null, targetId: string): Promise
   if (viewer.id === targetId || isStaff(viewer) || targetStaff) return { key: t.avatarKey, mime: t.avatarMime, isPublic: false };
   if (viewer.organisationId && viewer.organisationId === t.organisationId) return { key: t.avatarKey, mime: t.avatarMime, isPublic: false };
   return null;
+}
+
+// ---------------------------------------------------------------- client-facing track record & pixel reviews
+
+export type StaffDossier = {
+  projects: Array<{
+    id: string;
+    code: string;
+    title: string;
+    categoryPath: string | null;
+    logoDataUrl: string | null;
+    status: string;
+    health: string;
+    progress: number;
+    phase: string | null;
+    targetDate: Date | null;
+    updatedAt: Date;
+  }>;
+  progressReport: {
+    totalProjects: number;
+    activeProjects: number;
+    completedProjects: number;
+    avgProgress: number;
+    milestonesTotal: number;
+    milestonesCompleted: number;
+    onTrackRate: number;
+    changesDelivered: number;
+  };
+  changesMade: Array<{
+    id: string;
+    kind: "milestone" | "update";
+    title: string;
+    projectTitle: string;
+    createdAt: Date;
+  }>;
+  reviews: Array<{
+    id: string;
+    authorName: string;
+    projectTitle: string | null;
+    pixelRating: number;
+    comment: string;
+    createdAt: Date;
+  }>;
+  rating: {
+    average: number | null;
+    count: number;
+  };
+};
+
+/**
+ * Builds the client-facing delivery dossier for a published staff/PM profile:
+ * projects handled, live progress report, client-visible changes made, and
+ * client reviews with 1–5 Pixel Ratings. Never exposes internal notes or GitHub repos.
+ */
+export async function getStaffDossier(staffUserId: string): Promise<StaffDossier> {
+  const memberRows = await db
+    .select({ projectId: schema.projectMembers.projectId })
+    .from(schema.projectMembers)
+    .where(eq(schema.projectMembers.userId, staffUserId));
+  const memberIds = memberRows.map((r) => r.projectId);
+
+  const projectWhere = memberIds.length
+    ? and(isNull(schema.projects.deletedAt), or(eq(schema.projects.managerId, staffUserId), inArray(schema.projects.id, memberIds)))
+    : and(isNull(schema.projects.deletedAt), eq(schema.projects.managerId, staffUserId));
+
+  const handledProjects = await db
+    .select({
+      id: schema.projects.id,
+      code: schema.projects.code,
+      title: schema.projects.title,
+      categoryPath: schema.projects.categoryPath,
+      logoDataUrl: schema.projects.logoDataUrl,
+      status: schema.projects.status,
+      health: schema.projects.health,
+      progress: schema.projects.progress,
+      phase: schema.projects.phase,
+      targetDate: schema.projects.targetDate,
+      updatedAt: schema.projects.updatedAt,
+    })
+    .from(schema.projects)
+    .where(projectWhere)
+    .orderBy(desc(schema.projects.updatedAt));
+
+  const projectIds = handledProjects.map((p) => p.id);
+  const titleById = new Map(handledProjects.map((p) => [p.id, p.title]));
+
+  const [milestoneRows, activityRows, reviewRows] = await Promise.all([
+    projectIds.length
+      ? db
+          .select({
+            id: schema.milestones.id,
+            projectId: schema.milestones.projectId,
+            title: schema.milestones.title,
+            status: schema.milestones.status,
+            updatedAt: schema.milestones.updatedAt,
+          })
+          .from(schema.milestones)
+          .where(and(inArray(schema.milestones.projectId, projectIds), eq(schema.milestones.clientVisible, true)))
+          .orderBy(desc(schema.milestones.updatedAt))
+      : Promise.resolve([]),
+    projectIds.length
+      ? db
+          .select({
+            id: schema.activityEvents.id,
+            projectId: schema.activityEvents.projectId,
+            summary: schema.activityEvents.summary,
+            createdAt: schema.activityEvents.createdAt,
+          })
+          .from(schema.activityEvents)
+          .where(
+            and(
+              eq(schema.activityEvents.internal, false),
+              or(inArray(schema.activityEvents.projectId, projectIds), eq(schema.activityEvents.actorId, staffUserId)),
+            ),
+          )
+          .orderBy(desc(schema.activityEvents.createdAt))
+          .limit(12)
+      : Promise.resolve([]),
+    db
+      .select({
+        id: schema.staffReviews.id,
+        authorName: schema.staffReviews.authorName,
+        projectTitle: schema.staffReviews.projectTitle,
+        pixelRating: schema.staffReviews.pixelRating,
+        comment: schema.staffReviews.comment,
+        createdAt: schema.staffReviews.createdAt,
+      })
+      .from(schema.staffReviews)
+      .where(eq(schema.staffReviews.staffUserId, staffUserId))
+      .orderBy(desc(schema.staffReviews.createdAt))
+      .limit(20),
+  ]);
+
+  const milestonesCompleted = milestoneRows.filter((m) => m.status === "completed");
+  const changesMade: StaffDossier["changesMade"] = [
+    ...milestonesCompleted.slice(0, 8).map((m) => ({
+      id: `ms-${m.id}`,
+      kind: "milestone" as const,
+      title: `Completed milestone: ${m.title}`,
+      projectTitle: titleById.get(m.projectId) ?? "Project",
+      createdAt: m.updatedAt,
+    })),
+    ...activityRows
+      .filter((a) => !/github|commit|repo/i.test(a.summary))
+      .slice(0, 8)
+      .map((a) => ({
+        id: `act-${a.id}`,
+        kind: "update" as const,
+        title: a.summary.charAt(0).toUpperCase() + a.summary.slice(1),
+        projectTitle: (a.projectId && titleById.get(a.projectId)) || "Studio",
+        createdAt: a.createdAt,
+      })),
+  ]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, 12);
+
+  const totalProjects = handledProjects.length;
+  const completedProjects = handledProjects.filter((p) => p.status === "completed").length;
+  const activeProjects = handledProjects.filter((p) => !["completed", "on_hold", "lead"].includes(p.status)).length;
+  const avgProgress = totalProjects ? Math.round(handledProjects.reduce((s, p) => s + p.progress, 0) / totalProjects) : 0;
+  const onTrackCount = handledProjects.filter((p) => p.health === "on_track").length;
+  const onTrackRate = totalProjects ? Math.round((onTrackCount / totalProjects) * 100) : 100;
+
+  const reviewCount = reviewRows.length;
+  const avgPixels = reviewCount
+    ? Math.round((reviewRows.reduce((s, r) => s + r.pixelRating, 0) / reviewCount) * 10) / 10
+    : null;
+
+  return {
+    projects: handledProjects,
+    progressReport: {
+      totalProjects,
+      activeProjects,
+      completedProjects,
+      avgProgress,
+      milestonesTotal: milestoneRows.length,
+      milestonesCompleted: milestonesCompleted.length,
+      onTrackRate,
+      changesDelivered: milestonesCompleted.length + activityRows.length,
+    },
+    changesMade,
+    reviews: reviewRows,
+    rating: { average: avgPixels, count: reviewCount },
+  };
+}
+
+export async function listPublicProfilesWithStats() {
+  const profiles = await listPublicProfiles();
+  if (!profiles.length) return [];
+  const ids = profiles.map((p) => p.id);
+  const [reviews, managedProjects] = await Promise.all([
+    db
+      .select({ staffUserId: schema.staffReviews.staffUserId, pixelRating: schema.staffReviews.pixelRating })
+      .from(schema.staffReviews)
+      .where(inArray(schema.staffReviews.staffUserId, ids)),
+    db
+      .select({ id: schema.projects.id, managerId: schema.projects.managerId })
+      .from(schema.projects)
+      .where(and(isNull(schema.projects.deletedAt), inArray(schema.projects.managerId, ids))),
+  ]);
+
+  return profiles.map((p) => {
+    const r = reviews.filter((x) => x.staffUserId === p.id);
+    const avgPixels = r.length ? Math.round((r.reduce((s, x) => s + x.pixelRating, 0) / r.length) * 10) / 10 : null;
+    const projectsCount = managedProjects.filter((proj) => proj.managerId === p.id).length;
+    return { ...p, avgPixels, reviewCount: r.length, projectsCount };
+  });
+}
+
+export async function submitStaffReview(
+  actor: Actor,
+  input: { staffUserId: string; projectId?: string | null; pixelRating: number; comment: string },
+) {
+  if (actor.id === input.staffUserId) {
+    throw new AuthError(422, "You cannot review your own profile.");
+  }
+  const [target] = await db
+    .select({ id: schema.users.id, role: schema.users.role, disabled: schema.users.disabled })
+    .from(schema.users)
+    .where(eq(schema.users.id, input.staffUserId))
+    .limit(1);
+  if (!target || target.disabled || !STAFF_ROLES.includes(target.role)) {
+    throw new AuthError(404, "Team member not found.");
+  }
+
+  let projectTitle: string | null = null;
+  let validProjectId: string | null = null;
+  if (input.projectId) {
+    const [proj] = await db
+      .select({ id: schema.projects.id, title: schema.projects.title })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, input.projectId))
+      .limit(1);
+    if (proj) {
+      validProjectId = proj.id;
+      projectTitle = proj.title;
+    }
+  }
+
+  const [authorRow] = await db
+    .select({ name: schema.users.name, displayName: schema.users.displayName })
+    .from(schema.users)
+    .where(eq(schema.users.id, actor.id))
+    .limit(1);
+  const authorName = authorRow?.displayName?.trim() || authorRow?.name || "Client";
+
+  const rating = Math.max(1, Math.min(5, Math.round(input.pixelRating)));
+  const id = uid();
+  await db.insert(schema.staffReviews).values({
+    id,
+    staffUserId: target.id,
+    authorUserId: actor.id,
+    authorName,
+    projectId: validProjectId,
+    projectTitle,
+    pixelRating: rating,
+    comment: input.comment.trim(),
+  });
+  await recordAudit({
+    actorId: actor.id,
+    action: "profile.review.create",
+    targetType: "user",
+    targetId: target.id,
+    metadata: { pixelRating: rating, projectId: validProjectId },
+  });
+  return { id };
 }

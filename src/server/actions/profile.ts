@@ -50,3 +50,20 @@ export const checkIdentityAction = action(
   z.object({ kind: z.enum(["username", "slug"]), value: z.string().max(80) }),
   (input, user) => (input.kind === "username" ? profile.checkUsername(user, input.value) : profile.checkSlug(user, input.value)),
 );
+
+export const submitStaffReviewAction = action(
+  z.object({
+    staffUserId: z.string().min(1),
+    projectId: z.string().optional().or(z.literal("")),
+    pixelRating: z.coerce.number().int().min(1).max(5),
+    comment: z.string().trim().min(6, "Write a short review (at least 6 characters).").max(1200),
+  }),
+  (input, user) =>
+    profile.submitStaffReview(user, {
+      staffUserId: input.staffUserId,
+      projectId: input.projectId || null,
+      pixelRating: input.pixelRating,
+      comment: input.comment,
+    }),
+  { revalidate: ["/people", "/portal", "/admin"] },
+);

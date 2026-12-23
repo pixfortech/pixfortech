@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Avatar, Badge, humanise, priorityTone, Progress, ProjectMark, statusTone, fmtDate } from "@/components/app/primitives";
 import { cn } from "@/lib/utils";
 
-type P = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; categoryPath?: string | null; logoDataUrl?: string | null; repoUrl?: string | null; startDate: Date | null; targetDate: Date | null; pixelTheme: string | null; organisation: { id: string; name: string }; manager: { id: string; name: string; image: string | null } | null };
+type P = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; categoryPath?: string | null; logoDataUrl?: string | null; repoUrl?: string | null; startDate: Date | null; targetDate: Date | null; pixelTheme: string | null; organisation: { id: string; name: string }; manager: { id: string; name: string; image: string | null; publicSlug?: string | null; publicProfile?: boolean } | null };
 const STATUS: Record<string, string> = { lead: "Lead", discovery: "Discovery", planning: "Planning", design: "Design", development: "Development", internal_qa: "Internal QA", client_review: "Client review", changes_requested: "Changes requested", final_qa: "Final QA", deployment: "Deployment", maintenance: "Maintenance", completed: "Completed", on_hold: "On hold" };
 
 export function ProjectHeader({ project, area, current, actions }: { project: P; area: "portal" | "admin"; current: string; actions?: React.ReactNode }) {
@@ -44,7 +44,21 @@ export function ProjectHeader({ project, area, current, actions }: { project: P;
         </div>
         <div className="flex flex-col gap-2 lg:items-end">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-bone-400">
-            {project.manager && <span className="flex items-center gap-1.5"><Avatar name={project.manager.name} image={project.manager.image} size={18} />{project.manager.name}<span className="text-bone-600">· PM</span></span>}
+            {project.manager && (
+              project.manager.publicProfile && project.manager.publicSlug ? (
+                <Link href={`/people/${project.manager.publicSlug}`} className="flex items-center gap-1.5 text-bone-200 hover:text-forge-300">
+                  <Avatar name={project.manager.name} image={project.manager.image} size={18} />
+                  {project.manager.name}
+                  <span className="text-bone-500">· PM</span>
+                </Link>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <Avatar name={project.manager.name} image={project.manager.image} size={18} />
+                  {project.manager.name}
+                  <span className="text-bone-600">· PM</span>
+                </span>
+              )
+            )}
             <span>Start <span className="text-bone-200">{fmtDate(project.startDate)}</span></span>
             <span>Target <span className="text-bone-200">{fmtDate(project.targetDate)}</span></span>
           </div>

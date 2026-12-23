@@ -63,7 +63,7 @@ export async function projectClientIds(projectId: string, organisationId: string
 
 export async function usersByIds(ids: string[]) {
   if (!ids.length) return [];
-  return (await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email, image: schema.users.image, role: schema.users.role, title: schema.users.title }).from(schema.users).where(inArray(schema.users.id, ids)));
+  return (await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email, image: schema.users.image, role: schema.users.role, title: schema.users.title, publicSlug: schema.users.publicSlug, publicProfile: schema.users.publicProfile }).from(schema.users).where(inArray(schema.users.id, ids)));
 }
 
 export const visibleFilter = (actor: Actor) => (isStaff(actor) ? undefined : true);

@@ -461,6 +461,18 @@ export const uploadSessions = pgTable("upload_sessions", {
   expiresAt: ts("expires_at").notNull(),
 }, (t) => [index("upload_session_expiry_idx").on(t.expiresAt)]);
 
+export const staffReviews = pgTable("staff_reviews", {
+  id: text("id").primaryKey(),
+  staffUserId: text("staff_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  authorUserId: text("author_user_id").references(() => users.id, { onDelete: "set null" }),
+  authorName: text("author_name").notNull(),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+  projectTitle: text("project_title"),
+  pixelRating: integer("pixel_rating").notNull(),
+  comment: text("comment").notNull(),
+  createdAt: now(),
+}, (t) => [index("staff_reviews_staff_idx").on(t.staffUserId, t.createdAt)]);
+
 export type User = typeof users.$inferSelect;
 export type Organisation = typeof organisations.$inferSelect;
 export type Project = typeof projects.$inferSelect;
@@ -471,3 +483,4 @@ export type FileRow = typeof files.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type Approval = typeof approvals.$inferSelect;
+export type StaffReview = typeof staffReviews.$inferSelect;

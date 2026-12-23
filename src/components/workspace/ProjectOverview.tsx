@@ -126,26 +126,52 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
       </div>
       <aside className="flex flex-col gap-6 lg:col-span-4">
         <Card>
-          <CardHeader title="Team" />
+          <CardHeader title="Team" description="Click any published profile to view projects handled, progress report, changes, and Pixel Rating." />
           <ul className="flex flex-col gap-2 px-5 pb-5">
             {project.manager && (
-              <li className="flex items-center gap-2 text-[0.8125rem]">
-                <Avatar name={project.manager.name} image={project.manager.image} size={22} />
-                <span className="text-bone-50">{project.manager.name}</span>
-                <span className="text-bone-400">
-                  · {project.manager.role === "super_admin" ? "Super Admin" : (project.manager.title ?? "Project manager")}
+              <li className="flex items-center justify-between gap-2 text-[0.8125rem]">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Avatar name={project.manager.name} image={project.manager.image} size={22} />
+                  {project.manager.publicProfile && project.manager.publicSlug ? (
+                    <Link href={`/people/${project.manager.publicSlug}`} className="truncate font-medium text-bone-50 hover:text-forge-300">
+                      {project.manager.name}
+                    </Link>
+                  ) : (
+                    <span className="truncate text-bone-50">{project.manager.name}</span>
+                  )}
+                  <span className="shrink-0 text-bone-400">
+                    · {project.manager.role === "super_admin" ? "Super Admin" : (project.manager.title ?? "Project Manager")}
+                  </span>
                 </span>
+                {project.manager.publicProfile && project.manager.publicSlug && (
+                  <Link href={`/people/${project.manager.publicSlug}`} className="shrink-0 text-[0.75rem] text-forge-300 hover:underline">
+                    Profile →
+                  </Link>
+                )}
               </li>
             )}
             {project.members
               .filter((m) => m.projectRole !== "client" && m.id !== project.manager?.id)
               .map((m) => (
-                <li key={m.id} className="flex items-center gap-2 text-[0.8125rem]">
-                  <Avatar name={m.name} image={m.image} size={22} />
-                  <span className="text-bone-50">{m.name}</span>
-                  <span className="text-bone-400">
-                    · {m.role === "super_admin" ? "Super Admin" : (m.title ?? humanise(m.role))}
+                <li key={m.id} className="flex items-center justify-between gap-2 text-[0.8125rem]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Avatar name={m.name} image={m.image} size={22} />
+                    {m.publicProfile && m.publicSlug ? (
+                      <Link href={`/people/${m.publicSlug}`} className="truncate font-medium text-bone-50 hover:text-forge-300">
+                        {m.name}
+                      </Link>
+                    ) : (
+                      <span className="truncate text-bone-50">{m.name}</span>
+                    )}
+                    <span className="shrink-0 text-bone-400">
+                      · {m.role === "super_admin" ? "Super Admin" : (m.title ?? humanise(m.role))}
+                    </span>
                   </span>
+                  {m.publicProfile && m.publicSlug && (
+                    <Link href={`/people/${m.publicSlug}`} className="shrink-0 text-[0.75rem] text-forge-300 hover:underline">
+                      Profile →
+                    </Link>
+                  )}
                 </li>
               ))}
           </ul>
