@@ -135,6 +135,18 @@ export const projects = pgTable("projects", {
   managerId: text("manager_id").references(() => users.id),
   startDate: ts("start_date"),
   targetDate: ts("target_date"),
+  /** Hierarchical category e.g. Apparel > Women > Kurti & Handbags */
+  categoryPath: text("category_path"),
+  /** Detailed project specification / requirements */
+  requirements: text("requirements"),
+  /** Source repository URL */
+  repoUrl: text("repo_url"),
+  /** Live or staging URL for the in-app virtual site viewer */
+  previewUrl: text("preview_url"),
+  /** Uploaded project logo (validated data URL) */
+  logoDataUrl: text("logo_data_url"),
+  /** High-entropy token for read-only update-log-only shareable link */
+  changelogShareToken: text("changelog_share_token"),
   /** JSON PixelTheme */
   pixelTheme: text("pixel_theme"),
   /** JSON array of custom workflow states, overrides PROJECT_STATUSES when set */
@@ -143,7 +155,7 @@ export const projects = pgTable("projects", {
   createdAt: now(),
   updatedAt: updated(),
   deletedAt: ts("deleted_at"),
-}, (t) => [uniqueIndex("project_code_idx").on(t.code), index("project_org_idx").on(t.organisationId), index("project_status_idx").on(t.status), index("project_manager_idx").on(t.managerId)]);
+}, (t) => [uniqueIndex("project_code_idx").on(t.code), index("project_org_idx").on(t.organisationId), index("project_status_idx").on(t.status), index("project_manager_idx").on(t.managerId), uniqueIndex("project_changelog_token_idx").on(t.changelogShareToken)]);
 
 export const projectMembers = pgTable("project_members", {
   projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
@@ -151,6 +163,18 @@ export const projectMembers = pgTable("project_members", {
   role: text("role", { enum: ["manager", "member", "client"] }).notNull().default("member"),
   createdAt: now(),
 }, (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index("pm_user_idx").on(t.userId)]);
+
+/** Encrypted, timestamped project changelog entries shared with PMs, clients, and update-log-only links. */
+export const projectChangelogs = pgTable("project_changelogs", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  version: text("version").notNull(),
+  encryptedPayload: text("encrypted_payload").notNull(),
+  timezone: text("timezone").notNull().default("Asia/Kolkata"),
+  publishedById: text("published_by_id").references(() => users.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true, mode: "date", precision: 3 }).notNull().defaultNow(),
+  createdAt: now(),
+}, (t) => [index("project_changelogs_project_idx").on(t.projectId, t.publishedAt)]);
 
 export const MILESTONE_STATUSES = ["planned", "in_progress", "awaiting_approval", "completed", "blocked"] as const;
 export const milestones = pgTable("milestones", {

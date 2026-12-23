@@ -3,7 +3,7 @@
 import { useModalDone } from "./ModalButton";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createProjectAction, updateProjectAction, setProjectMembersAction } from "@/server/actions/projects";
+import { createProjectAction, updateProjectAction, setProjectMembersAction, grantProjectAccessAction } from "@/server/actions/projects";
 import { createClientAction, updateClientAction, inviteUserAction, updateUserAction, updateProfileAction, savePreferencesAction } from "@/server/actions/collab";
 import { AppButton, Field, humanise, inputCls, selectCls } from "@/components/app/primitives";
 import { useRealtime } from "@/components/app/RealtimeProvider";
@@ -33,26 +33,70 @@ function useSubmit<T = unknown>(fn: (payload: Record<string, unknown>) => Promis
   return { submit, pending, error, errors };
 }
 
-export function ProjectForm({ clients, managers, project, workflow, onDone: onDoneProp }: { clients: Opt[]; managers: Opt[]; project?: { id: string; title: string; summary: string | null; status: string; priority: string; health: string; progress: number; managerId: string | null; startDate: Date | null; targetDate: Date | null; phase: string | null; organisationId: string }; workflow?: string[]; onDone?: () => void }) {
+export function ProjectForm({ clients, managers, project, workflow, onDone: onDoneProp }: { clients: Opt[]; managers: Opt[]; project?: { id: string; title: string; summary: string | null; categoryPath?: string | null; requirements?: string | null; repoUrl?: string | null; previewUrl?: string | null; logoDataUrl?: string | null; status: string; priority: string; health: string; progress: number; managerId: string | null; startDate: Date | null; targetDate: Date | null; phase: string | null; organisationId: string }; workflow?: string[]; onDone?: () => void }) {
   const modalDone = useModalDone();
   const onDone = onDoneProp ?? modalDone ?? undefined;
   const router = useRouter();
+  const [logoPreview, setLogoPreview] = useState<string>(project?.logoDataUrl ?? "");
+  const [logoErr, setLogoErr] = useState<string | null>(null);
   const s = useSubmit<{ id: string }>((p) => (project ? updateProjectAction({ ...p, id: project.id }) : createProjectAction(p)), (d) => { onDone?.(); if (!project && d) router.push(`/admin/projects/${d.id}`); });
   const statuses = workflow ?? STATUSES;
+
+  const onLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLogoErr(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 500_000) {
+      setLogoErr("Logo must be under 500 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setLogoPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
-    <form onSubmit={(e) => s.submit(e)} className="grid gap-4" noValidate>
-      {!project && <Field label="Client" htmlFor="pf-org" error={s.errors.organisationId}><select id="pf-org" name="organisationId" className={selectCls} defaultValue={clients[0]?.id}>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
-      <Field label="Title" htmlFor="pf-title" error={s.errors.title}><input id="pf-title" name="title" defaultValue={project?.title} className={inputCls} /></Field>
-      <Field label="Summary" htmlFor="pf-summary" optional error={s.errors.summary}><textarea id="pf-summary" name="summary" rows={3} defaultValue={project?.summary ?? ""} className={inputCls} /></Field>
+    <form onSubmit={(e) => s.submit(e, (fd) => ({ ...Object.fromEntries(fd.entries()), logoDataUrl: logoPreview }))} className="grid gap-4" noValidate>
+      {!project && <Field label="Client organisation" htmlFor="pf-org" error={s.errors.organisationId}><select id="pf-org" name="organisationId" className={selectCls} defaultValue={clients[0]?.id}>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Project title" htmlFor="pf-title" error={s.errors.title}><input id="pf-title" name="title" defaultValue={project?.title} placeholder="Ameyyaa" className={inputCls} /></Field>
+        <Field label="Category hierarchy" htmlFor="pf-category" optional hint="Use > to nest categories, e.g. Apparel > Women > Kurti & Handbags" error={s.errors.categoryPath}><input id="pf-category" name="categoryPath" defaultValue={project?.categoryPath ?? ""} placeholder="Apparel > Women > Kurti & Handbags" className={inputCls} /></Field>
+      </div>
+
+      {/* Logo Upload */}
+      <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-ink-900/60 p-3">
+        {logoPreview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoPreview} alt="Project logo preview" className="h-12 w-12 rounded-md border border-line bg-ink-950 object-contain p-1" />
+        ) : (
+          <div className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-line-strong text-[0.6875rem] text-bone-500">Logo</div>
+        )}
+        <div className="min-w-0 flex-1">
+          <label htmlFor="pf-logo" className="block text-[0.8125rem] font-medium text-bone-200">Project logo (PNG, JPG, WebP, SVG · max 500 KB)</label>
+          <input id="pf-logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onLogoFile} className="mt-1 block text-[0.75rem] text-bone-400 file:mr-3 file:rounded-pill file:border file:border-line file:bg-ink-850 file:px-3 file:py-1 file:text-[0.75rem] file:text-bone-100 hover:file:border-forge-500" />
+          {logoErr && <p className="mt-1 text-[0.75rem] text-forge-300">{logoErr}</p>}
+        </div>
+        {logoPreview && (
+          <AppButton type="button" size="sm" variant="ghost" onClick={() => setLogoPreview("")}>Remove</AppButton>
+        )}
+      </div>
+
+      <Field label="Summary" htmlFor="pf-summary" optional error={s.errors.summary}><textarea id="pf-summary" name="summary" rows={2} defaultValue={project?.summary ?? ""} className={inputCls} /></Field>
+      <Field label="Detailed requirements & scope" htmlFor="pf-requirements" optional hint="Captured for admins, managers, developers, and clients." error={s.errors.requirements}><textarea id="pf-requirements" name="requirements" rows={5} defaultValue={project?.requirements ?? ""} placeholder="- Storefront collections & filters&#10;- Checkout, shipping, and order tracking&#10;- Performance & mobile UX targets" className={inputCls} /></Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="GitHub repository URL" htmlFor="pf-repo" optional error={s.errors.repoUrl}><input id="pf-repo" name="repoUrl" type="url" defaultValue={project?.repoUrl ?? ""} placeholder="https://github.com/ameyyaa" className={inputCls} /></Field>
+        <Field label="In-app site preview URL" htmlFor="pf-preview" optional hint="Loaded inside the in-app virtual site viewer." error={s.errors.previewUrl}><input id="pf-preview" name="previewUrl" type="url" defaultValue={project?.previewUrl ?? ""} placeholder="https://staging.ameyyaa.com" className={inputCls} /></Field>
         <Field label="Status" htmlFor="pf-status"><select id="pf-status" name="status" defaultValue={project?.status ?? "planning"} className={selectCls}>{statuses.map((st) => <option key={st} value={st}>{humanise(st)}</option>)}</select></Field>
         <Field label="Priority" htmlFor="pf-priority"><select id="pf-priority" name="priority" defaultValue={project?.priority ?? "medium"} className={selectCls}>{["low", "medium", "high", "urgent"].map((p) => <option key={p} value={p}>{humanise(p)}</option>)}</select></Field>
         {project && <Field label="Health" htmlFor="pf-health"><select id="pf-health" name="health" defaultValue={project.health} className={selectCls}>{["on_track", "at_risk", "delayed"].map((p) => <option key={p} value={p}>{humanise(p)}</option>)}</select></Field>}
         {project && <Field label="Progress %" htmlFor="pf-progress"><input id="pf-progress" name="progress" type="number" min={0} max={100} defaultValue={project.progress} className={inputCls} /></Field>}
         <Field label="Project manager" htmlFor="pf-manager"><select id="pf-manager" name="managerId" defaultValue={project?.managerId ?? ""} className={selectCls}><option value="">Unassigned</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
-        <Field label="Current phase" htmlFor="pf-phase" optional><input id="pf-phase" name="phase" defaultValue={project?.phase ?? ""} placeholder="Build sprint 2" className={inputCls} /></Field>
+        <Field label="Current phase" htmlFor="pf-phase" optional><input id="pf-phase" name="phase" defaultValue={project?.phase ?? ""} placeholder="Storefront build" className={inputCls} /></Field>
         <Field label="Start date" htmlFor="pf-start" optional><input id="pf-start" name="startDate" type="date" defaultValue={project?.startDate ? project.startDate.toISOString().slice(0, 10) : ""} className={inputCls} /></Field>
-        <Field label="Target date" htmlFor="pf-target" optional><input id="pf-target" name="targetDate" type="date" defaultValue={project?.targetDate ? project.targetDate.toISOString().slice(0, 10) : ""} className={inputCls} /></Field>
+        <Field label="Tentative deadline" htmlFor="pf-target" optional><input id="pf-target" name="targetDate" type="date" defaultValue={project?.targetDate ? project.targetDate.toISOString().slice(0, 10) : ""} className={inputCls} /></Field>
       </div>
       {s.error && <p role="alert" className="text-[0.8125rem] text-forge-300">{s.error}</p>}
       <div className="flex justify-end gap-2 border-t border-line pt-4">{onDone && <AppButton variant="ghost" onClick={onDone}>Cancel</AppButton>}<AppButton type="submit" disabled={s.pending}>{s.pending ? "Saving…" : project ? "Save project" : "Create project"}</AppButton></div>
@@ -83,6 +127,55 @@ export function MembersForm({ projectId, people, current }: { projectId: string;
       </ul>
       {s.error && <p role="alert" className="text-[0.8125rem] text-forge-300">{s.error}</p>}
       <div className="flex justify-end"><AppButton size="sm" type="submit" disabled={s.pending}>{s.pending ? "Saving…" : "Save team"}</AppButton></div>
+    </form>
+  );
+}
+
+export function GrantEmailAccessForm({ projectId }: { projectId: string }) {
+  const { toast } = useRealtime();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [accessRole, setAccessRole] = useState<"client" | "manager" | "member">("client");
+  const s = useSubmit<{ email: string; created: boolean; emailed: boolean }>(
+    (p) => grantProjectAccessAction(p),
+    (d) => {
+      setEmail("");
+      setName("");
+      toast({
+        title: `Access granted to ${d?.email ?? "user"}`,
+        body: d?.emailed ? "An email notification with project access details has been sent." : "Access saved (check email delivery settings if no email arrived).",
+        kind: "success",
+      });
+    },
+  );
+  return (
+    <form
+      onSubmit={(e) => s.submit(e, () => ({ projectId, email, name, accessRole }))}
+      className="grid gap-3"
+      noValidate
+      data-testid="grant-email-access-form"
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="User email" htmlFor="ga-email" error={s.errors.email}>
+          <input id="ga-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@ameyyaa.com" className={inputCls} />
+        </Field>
+        <Field label="Name (optional)" htmlFor="ga-name">
+          <input id="ga-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className={inputCls} />
+        </Field>
+        <Field label="Project access role" htmlFor="ga-role">
+          <select id="ga-role" value={accessRole} onChange={(e) => setAccessRole(e.target.value as "client" | "manager" | "member")} className={selectCls}>
+            <option value="client">Client</option>
+            <option value="manager">Project Manager</option>
+            <option value="member">Developer / Team</option>
+          </select>
+        </Field>
+      </div>
+      {s.error && <p role="alert" className="text-[0.8125rem] text-forge-300">{s.error}</p>}
+      <div className="flex justify-end">
+        <AppButton size="sm" type="submit" disabled={s.pending || !email.trim()}>
+          {s.pending ? "Granting access…" : "Grant access & email user"}
+        </AppButton>
+      </div>
     </form>
   );
 }

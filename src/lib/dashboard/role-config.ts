@@ -28,11 +28,11 @@ export function staffDashboardFor(role: Role): StaffDashboardView {
       badge: "Delivery lead",
       lead: "Live project progress, milestones, and client requests across your portfolio.",
       primaryActions: [
-        { label: "New project", href: "/admin/projects/new", primary: true },
+        { label: "Triage requests", href: "/admin/requests", primary: true },
         { label: "Open request", href: "/admin/requests/new" },
       ],
       quickActions: [
-        { label: "Create project", href: "/admin/projects/new" },
+        { label: "All projects", href: "/admin/projects" },
         { label: "Add client", href: "/admin/clients" },
         { label: "New task", href: "/admin/tasks/new" },
         { label: "Open request", href: "/admin/requests/new" },

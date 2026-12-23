@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Avatar, Badge, humanise, priorityTone, Progress, ProjectMark, statusTone, fmtDate } from "@/components/app/primitives";
 import { cn } from "@/lib/utils";
 
-type P = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; startDate: Date | null; targetDate: Date | null; pixelTheme: string | null; organisation: { id: string; name: string }; manager: { id: string; name: string; image: string | null } | null };
+type P = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; categoryPath?: string | null; logoDataUrl?: string | null; repoUrl?: string | null; startDate: Date | null; targetDate: Date | null; pixelTheme: string | null; organisation: { id: string; name: string }; manager: { id: string; name: string; image: string | null } | null };
 const STATUS: Record<string, string> = { lead: "Lead", discovery: "Discovery", planning: "Planning", design: "Design", development: "Development", internal_qa: "Internal QA", client_review: "Client review", changes_requested: "Changes requested", final_qa: "Final QA", deployment: "Deployment", maintenance: "Maintenance", completed: "Completed", on_hold: "On hold" };
 
 export function ProjectHeader({ project, area, current, actions }: { project: P; area: "portal" | "admin"; current: string; actions?: React.ReactNode }) {
@@ -16,15 +16,30 @@ export function ProjectHeader({ project, area, current, actions }: { project: P;
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <ProjectMark theme={project.pixelTheme} size={26} />
+            {project.logoDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={project.logoDataUrl} alt={`${project.title} logo`} className="h-9 w-9 shrink-0 rounded-md border border-line bg-ink-900 object-contain p-1" />
+            ) : (
+              <ProjectMark theme={project.pixelTheme} size={26} />
+            )}
             <h1 className="truncate font-display text-[1.5rem] font-semibold tracking-[-0.02em] sm:text-[1.75rem]">{project.title}</h1>
           </div>
+          {project.categoryPath && (
+            <p className="mt-1.5 text-[0.75rem] font-medium text-forge-300" data-testid="project-category">
+              {project.categoryPath.split(">").map((s) => s.trim()).filter(Boolean).join(" → ")}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem] text-bone-400">
             <span className="num text-bone-200">{project.code}</span>
             <Badge tone={statusTone(project.status)}>{STATUS[project.status] ?? humanise(project.status)}</Badge>
             <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
             <Badge tone={project.health === "on_track" ? "good" : project.health === "at_risk" ? "warn" : "bad"} dot>{humanise(project.health)}</Badge>
             {project.phase && <span>Phase: <span className="text-bone-200">{project.phase}</span></span>}
+            {area === "admin" && project.repoUrl && (
+              <a href={project.repoUrl} target="_blank" rel="noopener noreferrer" className="text-forge-300 hover:underline">
+                Repo ↗
+              </a>
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-2 lg:items-end">

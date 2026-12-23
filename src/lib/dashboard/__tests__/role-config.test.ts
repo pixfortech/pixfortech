@@ -10,12 +10,12 @@ describe("staffDashboardFor", () => {
     expect(view.quickActions.map((a) => a.href)).toContain("/admin/requests/new");
   });
 
-  it("gives project managers delivery actions without admin-only team invites", () => {
+  it("gives project managers delivery actions without admin-only team invites or project creation", () => {
     const view = staffDashboardFor("project_manager");
     expect(view.eyebrow).toBe("Manager");
     expect(view.showTeamWorkload).toBe(true);
     expect(view.quickActions.map((a) => a.href)).not.toContain("/admin/team");
-    expect(view.quickActions.map((a) => a.href)).toContain("/admin/projects/new");
+    expect(view.quickActions.map((a) => a.href)).not.toContain("/admin/projects/new");
     expect(view.quickActions.map((a) => a.href)).toContain("/admin/requests/new");
   });
 

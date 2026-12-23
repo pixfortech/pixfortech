@@ -19,7 +19,7 @@ export const NOTIFICATION_CATEGORIES: { key: NotificationCategory; label: string
 ];
 
 export type Prefs = Record<NotificationCategory, { inApp: boolean; email: boolean; browser: boolean }>;
-export const defaultPrefs = (): Prefs => Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, { inApp: true, email: ["approval", "mention", "request"].includes(c.key), browser: false }])) as Prefs;
+export const defaultPrefs = (): Prefs => Object.fromEntries(NOTIFICATION_CATEGORIES.map((c) => [c.key, { inApp: true, email: ["approval", "mention", "request", "milestone", "project", "message"].includes(c.key), browser: false }])) as Prefs;
 
 export async function getPrefs(userId: string): Promise<{ prefs: Prefs; browserOptIn: boolean }> {
   const row = (await db.select().from(schema.notificationPreferences).where(eq(schema.notificationPreferences.userId, userId)).limit(1))[0];
@@ -44,6 +44,7 @@ export async function notify(input: {
   const recipients = [...new Set(input.recipientIds)].filter((id) => !(input.excludeActor !== false && id === input.actorId));
   if (!recipients.length) return;
   const actor = input.actorId ? (await db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, input.actorId)).limit(1))[0] : null;
+  const timestamp = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
   for (const userId of recipients) {
     const { prefs } = (await getPrefs(userId));
     const pref = prefs[input.category] ?? { inApp: true, email: false, browser: false };
@@ -58,7 +59,11 @@ export async function notify(input: {
       if (u) {
         const base = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
         const area = ["client_admin", "client_member"].includes(u.role) ? "/portal" : "/admin";
-        await sendEmail({ to: u.email, subject: `[Pixel Forge] ${input.title}`, text: `${input.body ?? input.title}\n\n${input.href ? base + area + input.href : ""}` }).catch(() => console.error("[notify] email delivery failed"));
+        await sendEmail({
+          to: u.email,
+          subject: `[Pixel Forge] ${input.title}`,
+          text: `${input.body ?? input.title}\n\nTimestamp: ${timestamp} IST${input.href ? `\nOpen in Pixel Forge: ${base}${area}${input.href}` : ""}`,
+        }).catch(() => console.error("[notify] email delivery failed"));
       }
     }
   }
