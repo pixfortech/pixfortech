@@ -38,6 +38,7 @@ export const projects: Project[] = [
     url: "https://ganguram.com/",
     cta: "See what we forged",
     pipLine: "They handled the sweets. I handled the pixels.",
+    brandLogo: { src: "/work/ganguram-logo.png", alt: "Ganguram Sweets official logo", width: 300, height: 300 },
     cover: { src: "/work/ganguram.svg", alt: "Abstract pixel composition in saffron, gold and maroon, the colours of Bengali mithai", width: 1600, height: 1200 },
     placeholder: false,
     published: true,

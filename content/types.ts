@@ -78,6 +78,8 @@ export type Project = {
   tags?: string[];
   /** Card call to action label. */
   cta?: string;
+  /** Optional official brand logo rendered with the animated Pixel Forge pixel-to-logo reveal. */
+  brandLogo?: ImageAsset;
   /** A line from PiP, shown as a caption on the study. */
   pipLine?: string;
   /** Short truthful account of the work, for studies without a full write-up. */

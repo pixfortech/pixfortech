@@ -145,6 +145,10 @@ export const projects = pgTable("projects", {
   previewUrl: text("preview_url"),
   /** Uploaded project logo (validated data URL) */
   logoDataUrl: text("logo_data_url"),
+  /** Connected GitHub repository in owner/repo format */
+  githubRepo: text("github_repo"),
+  /** Latest/default GitHub branch selected automatically in the viewer */
+  githubDefaultBranch: text("github_default_branch"),
   /** High-entropy token for read-only update-log-only shareable link */
   changelogShareToken: text("changelog_share_token"),
   /** JSON PixelTheme */
@@ -175,6 +179,19 @@ export const projectChangelogs = pgTable("project_changelogs", {
   publishedAt: timestamp("published_at", { withTimezone: true, mode: "date", precision: 3 }).notNull().defaultNow(),
   createdAt: now(),
 }, (t) => [index("project_changelogs_project_idx").on(t.projectId, t.publishedAt)]);
+
+/** Admin-shared older commits made explicitly available to clients for side-by-side comparison. */
+export const projectCommitShares = pgTable("project_commit_shares", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  commitSha: text("commit_sha").notNull(),
+  commitMessage: text("commit_message").notNull(),
+  branchName: text("branch_name").notNull(),
+  previewUrl: text("preview_url").notNull(),
+  sharedById: text("shared_by_id").references(() => users.id, { onDelete: "set null" }),
+  active: boolean("active").notNull().default(true),
+  createdAt: now(),
+}, (t) => [index("project_commit_shares_project_idx").on(t.projectId, t.active, t.createdAt)]);
 
 export const MILESTONE_STATUSES = ["planned", "in_progress", "awaiting_approval", "completed", "blocked"] as const;
 export const milestones = pgTable("milestones", {

@@ -5,6 +5,7 @@ import { action, dateInput, optionalText } from "./shared";
 import { HEALTH, MILESTONE_STATUSES, PRIORITIES } from "../db/schema";
 import * as projects from "../services/projects";
 import * as changelogs from "../services/changelogs";
+import * as githubViewer from "../services/github-viewer";
 
 export const createProjectAction = action(
   z.object({
@@ -131,5 +132,45 @@ export const createMilestoneAction = action(
 export const updateMilestoneAction = action(
   z.object({ id: z.string(), title: z.string().trim().min(2).optional(), description: optionalText(), status: z.enum(MILESTONE_STATUSES).optional(), progress: z.coerce.number().min(0).max(100).optional(), ownerId: z.string().optional().or(z.literal("")), startDate: dateInput.optional(), dueDate: dateInput.optional(), clientVisible: z.coerce.boolean().optional(), requiresApproval: z.coerce.boolean().optional() }),
   async (input, user) => { const { id, ...patch } = input; await projects.updateMilestone(user, id, { ...patch, description: patch.description === "" ? undefined : patch.description, ownerId: patch.ownerId === "" ? null : patch.ownerId }); },
+  { revalidate: ["/admin", "/portal"] },
+);
+
+export const connectGithubRepoAction = action(
+  z.object({
+    projectId: z.string().min(1),
+    repo: z.string().trim().min(3, "Enter owner/repo or a GitHub URL."),
+    branch: optionalText(100),
+    previewUrl: optionalText(300),
+  }),
+  (input, user) =>
+    githubViewer.connectGithubRepo(user, input.projectId, {
+      repo: input.repo,
+      branch: input.branch || undefined,
+      previewUrl: input.previewUrl || undefined,
+    }),
+  { revalidate: ["/admin", "/portal"] },
+);
+
+export const shareCommitForComparisonAction = action(
+  z.object({
+    projectId: z.string().min(1),
+    commitSha: z.string().trim().min(6, "Enter a commit SHA."),
+    commitMessage: z.string().trim().min(2, "Enter a commit summary."),
+    branchName: optionalText(100),
+    previewUrl: z.string().trim().url("Enter a valid https:// comparison URL."),
+  }),
+  (input, user) =>
+    githubViewer.shareCommitForComparison(user, input.projectId, {
+      commitSha: input.commitSha,
+      commitMessage: input.commitMessage,
+      branchName: input.branchName || "main",
+      previewUrl: input.previewUrl,
+    }),
+  { revalidate: ["/admin", "/portal"] },
+);
+
+export const revokeCommitShareAction = action(
+  z.object({ projectId: z.string().min(1), shareId: z.string().min(1) }),
+  (input, user) => githubViewer.revokeCommitShare(user, input.projectId, input.shareId),
   { revalidate: ["/admin", "/portal"] },
 );

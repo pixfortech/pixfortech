@@ -8,6 +8,7 @@ import { Rise } from "@/components/ui/Entrance";
 import { Tag } from "@/components/ui/Tag";
 import { Arrow, Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
+import { PixelBrandLogo } from "@/components/work/PixelBrandLogo";
 import { getNextProject, getProject, getProjects, technologyNames } from "@/lib/content";
 import { pageMetadata } from "@/lib/seo";
 import type { Metadata } from "next";
@@ -82,7 +83,19 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
       <Container className="pt-8 sm:pt-12">
         <Reveal>
           <div className="overflow-hidden rounded-md border border-line bg-ink-850">
-            <Image src={project.cover.src} alt={project.cover.alt} width={project.cover.width} height={project.cover.height} priority sizes="(min-width: 1440px) 1360px, 100vw" className="h-auto w-full" />
+            {project.brandLogo ? (
+              <div className="aspect-[16/9] min-h-[20rem] w-full">
+                <PixelBrandLogo
+                  src={project.brandLogo.src}
+                  alt={project.brandLogo.alt}
+                  title={project.title}
+                  accent={project.pixelTheme.primary}
+                  size="hero"
+                />
+              </div>
+            ) : (
+              <Image src={project.cover.src} alt={project.cover.alt} width={project.cover.width} height={project.cover.height} priority sizes="(min-width: 1440px) 1360px, 100vw" className="h-auto w-full" />
+            )}
           </div>
         </Reveal>
         {project.pipLine && (

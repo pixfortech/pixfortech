@@ -7,7 +7,8 @@ import { listActivity } from "@/server/services/activity";
 import { listApprovals } from "@/server/services/approvals";
 import { listFiles } from "@/server/services/files";
 import { listProjectChangelogs } from "@/server/services/changelogs";
-import { canManageProjects, isStaff } from "@/server/auth/permissions";
+import { fetchGithubViewerSnapshot, listSharedCommits } from "@/server/services/github-viewer";
+import { canManageProjects, isAdmin, isStaff } from "@/server/auth/permissions";
 import { Avatar, Badge, Card, CardHeader, fmtDate, humanise, Progress, Stat, statusTone } from "@/components/app/primitives";
 import { site } from "@/lib/content";
 import { RequestList, TaskList } from "./lists";
@@ -20,13 +21,16 @@ import { GrantEmailAccessForm } from "./forms";
 export async function ProjectOverview({ user, project, area }: { user: SessionUser; project: Awaited<ReturnType<typeof getProject>>; area: "portal" | "admin" }) {
   const staff = isStaff(user);
   const canManage = canManageProjects(user);
-  const [milestones, requests, tasks, approvals, files, changelogs] = await Promise.all([
+  const adminUser = isAdmin(user);
+  const [milestones, requests, tasks, approvals, files, changelogs, sharedCommits, githubSnap] = await Promise.all([
     listMilestones(user, project.id),
     listRequests(user, { projectId: project.id, open: true }),
     listTasks(user, { projectId: project.id }),
     listApprovals(user, { projectId: project.id, status: "pending" }),
     listFiles(user, { projectId: project.id }),
     listProjectChangelogs(user, project.id),
+    listSharedCommits(user, project.id),
+    fetchGithubViewerSnapshot(project.githubRepo ?? null, project.githubDefaultBranch ?? null, adminUser),
   ]);
   const activity = await listActivity(user, { projectIds: [project.id], limit: 8 });
   const openTasks = tasks.filter((t) => t.status !== "done");
@@ -48,8 +52,13 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
         )}
 
         <SiteViewer
+          projectId={project.id}
           projectTitle={project.title}
           previewUrl={project.previewUrl ?? null}
+          github={githubSnap}
+          sharedCommits={sharedCommits}
+          isAdminUser={adminUser}
+          area={area}
           settingsHref={canManage ? `/admin/projects/${project.id}/settings` : undefined}
         />
 
