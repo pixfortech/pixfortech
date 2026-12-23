@@ -28,18 +28,20 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d", { alpha: true });
+    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
     if (!ctx) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const lowPower = (navigator.hardwareConcurrency ?? 8) <= 4 || (typeof (navigator as Navigator & { deviceMemory?: number }).deviceMemory === "number" && (navigator as Navigator & { deviceMemory?: number }).deviceMemory! <= 4);
 
     let width = 0, height = 0, dpr = 1;
+    let rectLeft = 0, rectTop = 0, rectHeight = 1;
     let size = 11;
     let cubes = buildCubes(size);
     const pointer: Interaction = { x: 0, y: 0, active: false, speed: 0, dragging: false, pulses: [], scatter: 0, wave: 0 };
     let scroll = 0;
     let raf = 0;
+    let scrollRaf = 0;
     let visible = true;
     let start = performance.now();
     let last = start;
@@ -54,6 +56,14 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
     let secretFound = { ember: false, wave: false, scatter: false };
     let hoverAnnounced = false;
 
+    const syncRect = () => {
+      const r = canvas.getBoundingClientRect();
+      rectLeft = r.left;
+      rectTop = r.top;
+      rectHeight = Math.max(1, r.height);
+      return r;
+    };
+
     const layout = () => {
       const [ax, ay] = mobile ? anchor.mobile : anchor.desktop;
       const spanUnits = size * 1.0 + 5;
@@ -63,7 +73,7 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
     };
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = syncRect();
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2);
@@ -81,10 +91,10 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
       const t = (now - start) / 1000;
       const idle = t > 4.5 && now - lastActivity > 900 && !isActive(cubes, pointer);
       if (idle && !reducedMotion) { raf = 0; return; }
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
-      // pointer speed decays when no new movement arrives
-      pointer.speed *= 0.9;
+      // Frame-rate-independent pointer speed decay (identical at 60Hz, 120Hz, 144Hz, 240Hz)
+      pointer.speed *= Math.pow(0.9, dt * 60);
       drawScene(ctx, cubes, { t, dt, width, height, anchorX, anchorY, unit, pointer, scroll }, { size, reducedMotion });
       if (!reducedMotion && visible) raf = requestAnimationFrame(frame);
       else raf = 0;
@@ -111,14 +121,18 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
     document.addEventListener("visibilitychange", onVis);
 
     const onScroll = () => {
-      wake();
-      const rect = canvas.getBoundingClientRect();
-      scroll = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height * 0.9)));
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        syncRect();
+        scroll = Math.min(1, Math.max(0, -rectTop / Math.max(1, rectHeight * 0.9)));
+        wake();
+      });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
 
-    const local = (e: PointerEvent): [number, number] => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const local = (e: PointerEvent): [number, number] => [e.clientX - rectLeft, e.clientY - rectTop];
     const pulse = (x: number, y: number, strength: number) => { if (pointer.pulses.length < 4) pointer.pulses.push({ x, y, t: 0, strength }); wake(); };
 
     const onMove = (e: PointerEvent) => {
@@ -205,6 +219,7 @@ export function ForgeCanvas({ className, anchor = { desktop: [0.745, 0.5], mobil
 
     return () => {
       pause();
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);

@@ -102,7 +102,7 @@ export function PrecisionBench({ className }: { className?: string }) {
   useEffect(() => {
     const canvas = canvasRef.current, figure = figureRef.current, bench = benchRef.current;
     if (!canvas || !figure || !bench) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
     if (!ctx) return;
     const L = bench.layout;
     let cell = 10, raf = 0, last = 0, blink = false, blinkTimer = 0, blinkOff = 0;
@@ -126,15 +126,15 @@ export function PrecisionBench({ className }: { className?: string }) {
       return () => { ro.disconnect(); clearInterval(blinkTimer); clearTimeout(blinkOff); };
     }
     if (!running) return () => ro.disconnect();
-    // Sixty frames a second only on capable devices; the eased motion reads just as well at thirty elsewhere.
-    const minFrame = tier === "high" ? 0 : 30;
+    // Run at full native refresh rate (60Hz/120Hz/144Hz/240Hz) on high/medium tiers; cap only on low-power tier.
+    const minFrame = tier === "low" ? 30 : 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (!last) { last = now; return; }
-      const dt = now - last;
-      if (dt < minFrame) return;
+      const rawDt = now - last;
+      if (rawDt < minFrame) return;
       last = now;
-      bench.update(dt); paint();
+      bench.update(Math.min(48, rawDt)); paint();
     };
     raf = requestAnimationFrame(loop);
     return () => { ro.disconnect(); cancelAnimationFrame(raf); };

@@ -261,11 +261,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, cubes: Cube[], input: F
         const rowT = pointer.wave * 1.2 - (c.gx + c.gy) / 22;
         if (rowT > 0 && rowT < 0.35) { fy -= (1 - rowT / 0.35) * 0.9; pointerHeat = Math.max(pointerHeat, 0.6); }
       }
-      // spring integrate
+      // spring integrate (frame-rate independent across 60Hz–240Hz)
       const stiffness = c.thrown > 0 ? 3.5 : 9;
+      const damp = Math.pow(0.86, dt * 60);
       c.ovx += (fx - c.ox * stiffness) * dt * 6;
       c.ovy += (fy - c.oy * stiffness) * dt * 6;
-      c.ovx *= 0.86; c.ovy *= 0.86;
+      c.ovx *= damp; c.ovy *= damp;
       c.ox += c.ovx * dt * 6; c.oy += c.ovy * dt * 6;
       const lim = 2.8;
       if (c.ox > lim) c.ox = lim; if (c.ox < -lim) c.ox = -lim; if (c.oy > lim) c.oy = lim; if (c.oy < -lim) c.oy = -lim;

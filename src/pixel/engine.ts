@@ -116,8 +116,8 @@ export class PixelEngine {
 
   constructor(bg: HTMLCanvasElement, fg: HTMLCanvasElement) {
     this.bg = bg; this.fg = fg;
-    this.bctx = bg.getContext("2d", { alpha: true })!;
-    this.fctx = fg.getContext("2d", { alpha: true })!;
+    this.bctx = bg.getContext("2d", { alpha: true, desynchronized: true })!;
+    this.fctx = fg.getContext("2d", { alpha: true, desynchronized: true })!;
     this.reveals = new RevealManager(() => this.scheduleForge());
     const mm = (q: string) => window.matchMedia(q).matches;
     const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
@@ -289,25 +289,27 @@ export class PixelEngine {
   // ------------------------------------------------------------------ frame
   private frame = (now: number) => {
     if (!this.running) return;
-    // When nothing is happening beyond ambient drift, render every other frame.
+    // Only throttle frame rate on low-power devices; high/medium tiers run at
+    // full native display refresh rate (60Hz / 120Hz / 144Hz / 240Hz) without judder.
     this.frameCount++;
-    const calm = this.tier !== "static" && now - this.pointer.lastMove > 1500 && this.inflight.length === 0 &&
-      this.transition.phase === "idle" && this.bursts.length === 0 && this.ripples.length === 0;
-    const halfRate = this.tier === "low" || calm;
-    if (halfRate && (this.frameCount & 1) === 1) { this.raf = requestAnimationFrame(this.frame); return; }
-    const dt = Math.min(48, now - this.last);
+    if (this.tier === "low" && (this.frameCount & 1) === 1) { this.raf = requestAnimationFrame(this.frame); return; }
+    const dt = Math.min(48, Math.max(0.5, now - this.last));
     this.last = now;
+    const step = Math.min(2, dt / 16.6667);
     const t = (now - this.start) / 1000;
     this.ctxField.t = t;
 
-    // colour easing
-    const k = Math.min(1, dt / 520);
+    // Frame-rate-independent exponential colour easing
+    const k = 1 - Math.exp(-dt / 180);
     for (const key of ["primary", "secondary", "accent", "background"] as const) {
       this.colour[key] = mixRgb(this.colour[key], this.colourTarget[key], k) as Rgb;
     }
 
     const p = this.pointer;
-    if (p.active && now - p.lastMove > 120) { p.vx *= 0.85; p.vy *= 0.85; p.speed = Math.hypot(p.vx, p.vy); }
+    if (p.active && now - p.lastMove > 120) {
+      const pDamp = Math.pow(0.85, step);
+      p.vx *= pDamp; p.vy *= pDamp; p.speed = Math.hypot(p.vx, p.vy);
+    }
 
     this.stepField(dt);
     this.drawField();
@@ -328,7 +330,8 @@ export class PixelEngine {
     const th = this.theme;
     const p = this.pointer;
     const speed = th.speed;
-    const step = Math.min(2, dt / 16.67);
+    const step = Math.min(2, dt / 16.6667);
+    const damp = Math.pow(0.86, step);
     const radius = p.coarse ? 120 : 150;
     const fast = p.speed > 14;
     // slow pointer attracts gently; fast pointer scatters, harder the faster it moves
@@ -361,10 +364,10 @@ export class PixelEngine {
         if (band < 40) {
           const f = (1 - band / 40) * rp.strength * 1.6;
           q.vx += (dx / d) * f * step; q.vy += (dy / d) * f * step;
-          q.heat = Math.min(1, q.heat + 0.08);
+          q.heat = Math.min(1, q.heat + 0.08 * step);
         }
       }
-      q.vx *= 0.86; q.vy *= 0.86;
+      q.vx *= damp; q.vy *= damp;
       q.x += q.vx * step; q.y += q.vy * step;
       q.heat = Math.max(0, q.heat - 0.012 * step);
     }
@@ -419,10 +422,12 @@ export class PixelEngine {
       for (const e of this.inflight) if (drawsFront(e.opts.variant)) drawForgeFront(ctx, e, colours, this.w, this.h);
     }
 
-    // Bursts
+    // Bursts (frame-rate independent across 60Hz–240Hz)
+    const burstStep = Math.min(2, dt / 16.6667);
+    const burstDrag = Math.pow(0.98, burstStep);
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
-      b.life -= dt / 900; b.vy += 0.12; b.x += b.vx; b.y += b.vy; b.vx *= 0.98;
+      b.life -= dt / 900; b.vy += 0.12 * burstStep; b.x += b.vx * burstStep; b.y += b.vy * burstStep; b.vx *= burstDrag;
       if (b.life <= 0) { this.bursts.splice(i, 1); continue; }
       ctx.globalAlpha = Math.max(0, b.life);
       ctx.fillStyle = b.colour;

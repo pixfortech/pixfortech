@@ -22,14 +22,17 @@ function useForgedPixels() {
 
   const target = metrics.vw ? pixelsForged({ viewportWidth: metrics.vw, viewportHeight: metrics.vh, pageHeight: metrics.ph, devicePixelRatio: metrics.dpr, maxScrollProgress: maxScroll }) : 0;
 
-  // Smooth tween toward the target so the number never jumps.
+  // Smooth frame-rate-independent tween toward the target so the number never jumps.
   useEffect(() => {
     let raf = 0;
-    const tick = () => {
+    let last = 0;
+    const tick = (now: number) => {
       const diff = target - shown.current;
-      // First value lands immediately; later increments ease over a few frames.
+      // First value lands immediately; later increments ease smoothly at any refresh rate.
       if (shown.current === 0 || Math.abs(diff) < 1000) { shown.current = target; setValue(target); return; }
-      shown.current += diff * 0.25;
+      const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
+      last = now;
+      shown.current += diff * (1 - Math.exp(-14 * dt));
       setValue(Math.round(shown.current));
       raf = requestAnimationFrame(tick);
     };
