@@ -2,8 +2,25 @@ import Link from "next/link";
 import { copy } from "@content/microcopy";
 import { Avatar, Badge, dueTone, fmtDate, humanise, priorityTone, Progress, ProjectMark, statusTone, Table, td, th, timeAgo, EmptyState } from "@/components/app/primitives";
 
-export type ProjectRow = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; targetDate: Date | null; updatedAt: Date; pixelTheme: string | null; organisationName: string; managerName: string | null };
+export type ProjectRow = { id: string; code: string; title: string; status: string; priority: string; health: string; progress: number; phase: string | null; targetDate: Date | null; updatedAt: Date; pixelTheme: string | null; logoDataUrl?: string | null; organisationName: string; managerName: string | null };
 const STATUS: Record<string, string> = { lead: "Lead", discovery: "Discovery", planning: "Planning", design: "Design", development: "Development", internal_qa: "Internal QA", client_review: "Client review", changes_requested: "Changes requested", final_qa: "Final QA", deployment: "Deployment", maintenance: "Maintenance", completed: "Completed", on_hold: "On hold" };
+
+function BrandProfileIcon({ logoDataUrl, pixelTheme, title, size }: { logoDataUrl?: string | null; pixelTheme: string | null; title: string; size: number }) {
+  if (logoDataUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={logoDataUrl}
+        alt={`${title} logo`}
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-full border border-line bg-ink-950 object-contain p-0.5"
+      />
+    );
+  }
+  return <ProjectMark theme={pixelTheme} size={size} />;
+}
 
 export function ProjectCards({ projects, area }: { projects: ProjectRow[]; area: "portal" | "admin" }) {
   if (!projects.length) return <EmptyState title="Nothing on the anvil yet" body={area === "admin" ? "Create the first project to start tracking work." : "Your projects will appear here as soon as the team sets them up."} />;
@@ -13,7 +30,7 @@ export function ProjectCards({ projects, area }: { projects: ProjectRow[]; area:
         <li key={p.id} className="min-w-0">
           <Link href={`/${area}/projects/${p.id}`} className="flex h-full flex-col rounded-lg border border-line bg-ink-850/60 p-4 transition-colors hover:border-line-strong hover:bg-ink-850">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2.5"><ProjectMark theme={p.pixelTheme} size={22} /><div className="min-w-0"><p className="truncate font-medium text-bone-50">{p.title}</p><p className="num text-[0.75rem] text-bone-400">{p.code}{area === "admin" ? ` · ${p.organisationName}` : ""}</p></div></div>
+              <div className="flex min-w-0 items-center gap-2.5"><BrandProfileIcon logoDataUrl={p.logoDataUrl} pixelTheme={p.pixelTheme} title={p.title} size={28} /><div className="min-w-0"><p className="truncate font-medium text-bone-50">{p.title}</p><p className="num text-[0.75rem] text-bone-400">{p.code}{area === "admin" ? ` · ${p.organisationName}` : ""}</p></div></div>
               <Badge tone={p.health === "on_track" ? "good" : p.health === "at_risk" ? "warn" : "bad"} dot>{humanise(p.health)}</Badge>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[0.75rem]"><Badge tone={statusTone(p.status)}>{STATUS[p.status] ?? humanise(p.status)}</Badge>{p.phase && <span className="text-bone-400">{p.phase}</span>}</div>
@@ -36,7 +53,7 @@ export function ProjectTable({ projects, area }: { projects: ProjectRow[]; area:
         <tbody>
           {projects.map((p) => (
             <tr key={p.id} className="hover:bg-bone-50/[0.03]">
-              <td className={td}><Link href={`/${area}/projects/${p.id}`} className="flex items-center gap-2.5 font-medium text-bone-50 hover:text-forge-300"><ProjectMark theme={p.pixelTheme} size={18} /><span><span className="block">{p.title}</span><span className="num block text-[0.6875rem] font-normal text-bone-400">{p.code}</span></span></Link></td>
+              <td className={td}><Link href={`/${area}/projects/${p.id}`} className="flex items-center gap-2.5 font-medium text-bone-50 hover:text-forge-300"><BrandProfileIcon logoDataUrl={p.logoDataUrl} pixelTheme={p.pixelTheme} title={p.title} size={24} /><span><span className="block">{p.title}</span><span className="num block text-[0.6875rem] font-normal text-bone-400">{p.code}</span></span></Link></td>
               <td className={td}>{p.organisationName}</td>
               <td className={td}><Badge tone={statusTone(p.status)}>{STATUS[p.status] ?? humanise(p.status)}</Badge></td>
               <td className={td}><Badge tone={p.health === "on_track" ? "good" : p.health === "at_risk" ? "warn" : "bad"} dot>{humanise(p.health)}</Badge></td>

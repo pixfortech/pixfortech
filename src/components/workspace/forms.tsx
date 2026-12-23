@@ -33,7 +33,7 @@ function useSubmit<T = unknown>(fn: (payload: Record<string, unknown>) => Promis
   return { submit, pending, error, errors };
 }
 
-export function ProjectForm({ clients, managers, project, workflow, onDone: onDoneProp }: { clients: Opt[]; managers: Opt[]; project?: { id: string; title: string; summary: string | null; categoryPath?: string | null; requirements?: string | null; repoUrl?: string | null; previewUrl?: string | null; logoDataUrl?: string | null; status: string; priority: string; health: string; progress: number; managerId: string | null; startDate: Date | null; targetDate: Date | null; phase: string | null; organisationId: string }; workflow?: string[]; onDone?: () => void }) {
+export function ProjectForm({ clients, managers, project, workflow, onDone: onDoneProp }: { clients: Opt[]; managers: Opt[]; project?: { id: string; title: string; summary: string | null; categoryPath?: string | null; requirements?: string | null; repoUrl?: string | null; previewUrl?: string | null; publicLiveUrl?: string | null; logoDataUrl?: string | null; status: string; priority: string; health: string; progress: number; managerId: string | null; startDate: Date | null; targetDate: Date | null; phase: string | null; organisationId: string }; workflow?: string[]; onDone?: () => void }) {
   const modalDone = useModalDone();
   const onDone = onDoneProp ?? modalDone ?? undefined;
   const router = useRouter();
@@ -74,7 +74,7 @@ export function ProjectForm({ clients, managers, project, workflow, onDone: onDo
           <div className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-line-strong text-[0.6875rem] text-bone-500">Logo</div>
         )}
         <div className="min-w-0 flex-1">
-          <label htmlFor="pf-logo" className="block text-[0.8125rem] font-medium text-bone-200">Project logo (PNG, JPG, WebP, SVG · max 500 KB)</label>
+          <label htmlFor="pf-logo" className="block text-[0.8125rem] font-medium text-bone-200">Brand logo (PNG, JPG, WebP, SVG · max 500 KB)</label>
           <input id="pf-logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onLogoFile} className="mt-1 block text-[0.75rem] text-bone-400 file:mr-3 file:rounded-pill file:border file:border-line file:bg-ink-850 file:px-3 file:py-1 file:text-[0.75rem] file:text-bone-100 hover:file:border-forge-500" />
           {logoErr && <p className="mt-1 text-[0.75rem] text-forge-300">{logoErr}</p>}
         </div>
@@ -83,12 +83,13 @@ export function ProjectForm({ clients, managers, project, workflow, onDone: onDo
         )}
       </div>
 
-      <Field label="Summary" htmlFor="pf-summary" optional error={s.errors.summary}><textarea id="pf-summary" name="summary" rows={2} defaultValue={project?.summary ?? ""} className={inputCls} /></Field>
+      <Field label="Brand overview & summary" htmlFor="pf-summary" optional error={s.errors.summary}><textarea id="pf-summary" name="summary" rows={3} defaultValue={project?.summary ?? ""} className={inputCls} /></Field>
       <Field label="Detailed requirements & scope" htmlFor="pf-requirements" optional hint="Captured for admins, managers, developers, and clients." error={s.errors.requirements}><textarea id="pf-requirements" name="requirements" rows={5} defaultValue={project?.requirements ?? ""} placeholder="- Storefront collections & filters&#10;- Checkout, shipping, and order tracking&#10;- Performance & mobile UX targets" className={inputCls} /></Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="GitHub repository URL" htmlFor="pf-repo" optional error={s.errors.repoUrl}><input id="pf-repo" name="repoUrl" type="url" defaultValue={project?.repoUrl ?? ""} placeholder="https://github.com/ameyyaa" className={inputCls} /></Field>
-        <Field label="In-app site preview URL" htmlFor="pf-preview" optional hint="Loaded inside the in-app virtual site viewer." error={s.errors.previewUrl}><input id="pf-preview" name="previewUrl" type="url" defaultValue={project?.previewUrl ?? ""} placeholder="https://staging.ameyyaa.com" className={inputCls} /></Field>
+        <Field label="GitHub repository URL (admin only)" htmlFor="pf-repo" optional hint="Never shown to clients." error={s.errors.repoUrl}><input id="pf-repo" name="repoUrl" type="url" defaultValue={project?.repoUrl ?? ""} placeholder="https://github.com/owner/repo" className={inputCls} /></Field>
+        <Field label="In-app live preview URL" htmlFor="pf-preview" optional hint="Rendered inside the private full-screen viewer (not shareable)." error={s.errors.previewUrl}><input id="pf-preview" name="previewUrl" type="url" defaultValue={project?.previewUrl ?? ""} placeholder="https://staging.brand.com" className={inputCls} /></Field>
+        <Field label="Publicly deployed URL" htmlFor="pf-public-url" optional hint="Only set when live publicly — unlocks the Open live site tab button." error={s.errors.publicLiveUrl}><input id="pf-public-url" name="publicLiveUrl" type="url" defaultValue={project?.publicLiveUrl ?? ""} placeholder="https://brand.com" className={inputCls} /></Field>
         <Field label="Status" htmlFor="pf-status"><select id="pf-status" name="status" defaultValue={project?.status ?? "planning"} className={selectCls}>{statuses.map((st) => <option key={st} value={st}>{humanise(st)}</option>)}</select></Field>
         <Field label="Priority" htmlFor="pf-priority"><select id="pf-priority" name="priority" defaultValue={project?.priority ?? "medium"} className={selectCls}>{["low", "medium", "high", "urgent"].map((p) => <option key={p} value={p}>{humanise(p)}</option>)}</select></Field>
         {project && <Field label="Health" htmlFor="pf-health"><select id="pf-health" name="health" defaultValue={project.health} className={selectCls}>{["on_track", "at_risk", "delayed"].map((p) => <option key={p} value={p}>{humanise(p)}</option>)}</select></Field>}

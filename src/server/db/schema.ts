@@ -141,9 +141,11 @@ export const projects = pgTable("projects", {
   requirements: text("requirements"),
   /** Source repository URL */
   repoUrl: text("repo_url"),
-  /** Live or staging URL for the in-app virtual site viewer */
+  /** Live or staging URL for the in-app virtual site viewer (not shown as open-tab link) */
   previewUrl: text("preview_url"),
-  /** Uploaded project logo (validated data URL) */
+  /** Publicly deployed production URL (only when set does an external "Open live site" button appear) */
+  publicLiveUrl: text("public_live_url"),
+  /** Uploaded or repo-fetched project brand logo (validated data URL) */
   logoDataUrl: text("logo_data_url"),
   /** Connected GitHub repository in owner/repo format */
   githubRepo: text("github_repo"),

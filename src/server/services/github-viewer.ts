@@ -111,6 +111,63 @@ export async function fetchGithubViewerSnapshot(repo: string | null, savedBranch
   }
 }
 
+const LOGO_CANDIDATE_PATHS = [
+  "public/logo.svg",
+  "public/logo.png",
+  "public/logo.webp",
+  "public/images/logo.svg",
+  "public/images/logo.png",
+  "public/brand/logo.svg",
+  "public/brand/logo.png",
+  "assets/logo.svg",
+  "assets/logo.png",
+  "src/assets/logo.svg",
+  "src/assets/logo.png",
+  "public/icon.svg",
+  "public/icon.png",
+  "public/apple-touch-icon.png",
+];
+
+function mimeForLogoPath(path: string): string | null {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  return null;
+}
+
+/**
+ * Attempts to fetch the brand's logo directly from the connected repository
+ * and encode it as a base64 data URL (max ~500 KB) for the brand profile icon.
+ */
+export async function fetchLogoFromRepo(repo: string, branch: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    for (const candidate of LOGO_CANDIDATE_PATHS) {
+      const mime = mimeForLogoPath(candidate);
+      if (!mime) continue;
+      const res = await fetch(
+        `https://api.github.com/repos/${repo}/contents/${candidate}?ref=${encodeURIComponent(branch)}`,
+        { headers: githubHeaders(), signal: ctrl.signal, cache: "no-store" },
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as { content?: string; encoding?: string; size?: number };
+      if (json.encoding === "base64" && json.content && (json.size ?? 0) <= 500_000) {
+        const cleaned = json.content.replace(/\s+/g, "");
+        const dataUrl = `data:${mime};base64,${cleaned}`;
+        if (dataUrl.length <= 750_000) return dataUrl;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function connectGithubRepo(
   actor: Actor,
   projectId: string,
@@ -138,13 +195,19 @@ export async function connectGithubRepo(
     patch.previewUrl = u.toString();
   }
 
+  // Automatically fetch the brand logo from the repository for the project profile icon
+  const repoLogo = await fetchLogoFromRepo(normalized, branch);
+  if (repoLogo) {
+    patch.logoDataUrl = repoLogo;
+  }
+
   await db.update(schema.projects).set(patch).where(eq(schema.projects.id, projectId));
   await recordActivity({
     organisationId: project.organisationId,
     projectId,
     actorId: actor.id,
     kind: "project.github_connected",
-    summary: `connected GitHub repository ${normalized} (default branch: ${branch})`,
+    summary: `connected GitHub repository ${normalized} (default branch: ${branch})${repoLogo ? " and synced brand logo" : ""}`,
     targetType: "project",
     targetId: projectId,
     href: `/projects/${projectId}`,
@@ -155,10 +218,10 @@ export async function connectGithubRepo(
     action: "project.github.connect",
     targetType: "project",
     targetId: projectId,
-    metadata: { repo: normalized, branch },
+    metadata: { repo: normalized, branch, logoSynced: Boolean(repoLogo) },
   });
 
-  return { repo: normalized, defaultBranch: branch };
+  return { repo: normalized, defaultBranch: branch, logoSynced: Boolean(repoLogo) };
 }
 
 export async function listSharedCommits(actor: Actor, projectId: string) {
@@ -175,7 +238,7 @@ export async function shareCommitForComparison(
   projectId: string,
   input: { commitSha: string; commitMessage: string; branchName: string; previewUrl: string },
 ) {
-  if (!isAdmin(actor)) throw new AuthError(403, "Only admins can share older commits with clients for comparison.");
+  if (!isAdmin(actor)) throw new AuthError(403, "Only admins can share older builds with clients for comparison.");
   const project = await requireProject(actor, projectId);
   const u = new URL(input.previewUrl.trim());
   if (u.protocol !== "https:" && u.protocol !== "http:") throw new AuthError(422, "Comparison preview URL must use https:// or http://.");
@@ -198,7 +261,7 @@ export async function shareCommitForComparison(
     projectId,
     actorId: actor.id,
     kind: "viewer.commit_shared",
-    summary: `shared older commit ${shortSha} for client comparison`,
+    summary: `shared earlier version (${shortSha}) for comparison`,
     targetType: "project",
     targetId: projectId,
     href: `/projects/${projectId}`,
@@ -207,8 +270,8 @@ export async function shareCommitForComparison(
   await notify({
     recipientIds: await projectClientIds(projectId, project.organisationId),
     category: "project",
-    title: `${project.title} — Older build (${shortSha}) shared for comparison`,
-    body: `An admin shared commit ${shortSha} (“${input.commitMessage.trim()}”) so you can compare it with the latest branch in the in-app viewer.`,
+    title: `${project.title} — Earlier version shared for comparison`,
+    body: `An earlier build (“${input.commitMessage.trim()}”) is now available in your full-screen preview so you can compare it with the latest version.`,
     href: `/projects/${projectId}`,
     projectId,
     actorId: actor.id,

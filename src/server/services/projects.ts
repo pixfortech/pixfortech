@@ -57,7 +57,7 @@ export async function listProjects(actor: Actor, filter: { status?: string; orga
   return (await db.select({
     id: schema.projects.id, code: schema.projects.code, title: schema.projects.title, summary: schema.projects.summary, status: schema.projects.status,
     priority: schema.projects.priority, health: schema.projects.health, progress: schema.projects.progress, phase: schema.projects.phase,
-    categoryPath: schema.projects.categoryPath, logoDataUrl: schema.projects.logoDataUrl, previewUrl: schema.projects.previewUrl, repoUrl: schema.projects.repoUrl,
+    categoryPath: schema.projects.categoryPath, logoDataUrl: schema.projects.logoDataUrl, previewUrl: schema.projects.previewUrl, publicLiveUrl: schema.projects.publicLiveUrl, repoUrl: schema.projects.repoUrl,
     startDate: schema.projects.startDate, targetDate: schema.projects.targetDate, updatedAt: schema.projects.updatedAt, pixelTheme: schema.projects.pixelTheme,
     organisationId: schema.projects.organisationId, organisationName: schema.organisations.name, managerId: schema.projects.managerId, managerName: schema.users.name,
   }).from(schema.projects)
@@ -78,7 +78,7 @@ export async function getProject(actor: Actor, id: string) {
 export type ProjectInput = {
   organisationId: string; title: string; summary?: string | null; status?: string; priority?: (typeof schema.PRIORITIES)[number]; managerId?: string | null;
   startDate?: Date | null; targetDate?: Date | null; phase?: string | null; pixelTheme?: string | null;
-  categoryPath?: string | null; requirements?: string | null; repoUrl?: string | null; previewUrl?: string | null; logoDataUrl?: string | null;
+  categoryPath?: string | null; requirements?: string | null; repoUrl?: string | null; previewUrl?: string | null; publicLiveUrl?: string | null; logoDataUrl?: string | null;
 };
 
 export async function createProject(actor: Actor, input: ProjectInput) {
@@ -94,6 +94,7 @@ export async function createProject(actor: Actor, input: ProjectInput) {
     requirements: input.requirements?.trim() || null,
     repoUrl: sanitizeHttpUrl(input.repoUrl),
     previewUrl: sanitizeHttpUrl(input.previewUrl),
+    publicLiveUrl: sanitizeHttpUrl(input.publicLiveUrl),
     logoDataUrl: sanitizeLogoDataUrl(input.logoDataUrl),
     changelogShareToken: shareToken,
     createdById: actor.id,
@@ -124,6 +125,7 @@ export async function updateProject(actor: Actor, id: string, patch: Partial<Pro
   if (patch.requirements !== undefined) set.requirements = patch.requirements?.trim() || null;
   if (patch.repoUrl !== undefined) set.repoUrl = sanitizeHttpUrl(patch.repoUrl);
   if (patch.previewUrl !== undefined) set.previewUrl = sanitizeHttpUrl(patch.previewUrl);
+  if (patch.publicLiveUrl !== undefined) set.publicLiveUrl = sanitizeHttpUrl(patch.publicLiveUrl);
   if (patch.logoDataUrl !== undefined) set.logoDataUrl = sanitizeLogoDataUrl(patch.logoDataUrl);
   if (patch.workflow !== undefined) set.workflow = patch.workflow ? JSON.stringify(patch.workflow) : null;
   const statusChanged = patch.status !== undefined && patch.status !== project.status;

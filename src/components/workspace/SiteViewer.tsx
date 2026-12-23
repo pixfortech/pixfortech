@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AppButton, Badge, Card, CardHeader, Field, inputCls } from "@/components/app/primitives";
 import { useRealtime } from "@/components/app/RealtimeProvider";
@@ -30,6 +30,7 @@ export function SiteViewer({
   projectId,
   projectTitle,
   previewUrl,
+  publicLiveUrl,
   github,
   sharedCommits,
   isAdminUser,
@@ -39,6 +40,7 @@ export function SiteViewer({
   projectId: string;
   projectTitle: string;
   previewUrl: string | null;
+  publicLiveUrl?: string | null;
   github: GithubViewerSnapshot;
   sharedCommits: SharedCommitItem[];
   isAdminUser: boolean;
@@ -48,6 +50,7 @@ export function SiteViewer({
   const router = useRouter();
   const { toast } = useRealtime();
   const [open, setOpen] = useState(Boolean(previewUrl));
+  const [fullScreen, setFullScreen] = useState(false);
   const [viewport, setViewport] = useState<Viewport>("desktop");
   const [nonce, setNonce] = useState(0);
   // Defaults to "latest" (connected repository's latest default branch)
@@ -58,9 +61,25 @@ export function SiteViewer({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  useEffect(() => {
+    if (!fullScreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullScreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fullScreen]);
+
+  const isClientView = area === "portal";
   const selectedShared = sharedCommits.find((c) => c.id === selectedId) ?? null;
   const activeUrl = selectedShared ? selectedShared.previewUrl : previewUrl;
-  const defaultBranchLabel = github.defaultBranch ? `Latest (${github.defaultBranch})` : "Latest build";
+  const defaultBranchLabel =
+    !isClientView && github.defaultBranch ? `Latest (${github.defaultBranch})` : "Latest build";
 
   const onConnectRepo = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -80,7 +99,7 @@ export function SiteViewer({
       setShowGithubPanel(false);
       toast({
         title: "GitHub repository connected",
-        body: `Default latest branch selected automatically for the viewer.`,
+        body: "Default latest branch selected automatically and brand logo synced when available.",
         kind: "success",
       });
       router.refresh();
@@ -105,8 +124,8 @@ export function SiteViewer({
       }
       setShareDraft(null);
       toast({
-        title: "Older commit shared with client",
-        body: "The client can now compare it against the latest branch inside the viewer.",
+        title: "Earlier version shared with client",
+        body: "The client can now compare it against the latest build inside the preview.",
         kind: "success",
       });
       router.refresh();
@@ -125,22 +144,24 @@ export function SiteViewer({
         setSelectedId("latest");
         setCompareSideBySide(false);
       }
-      toast({ title: "Comparison access revoked", body: "Only the latest branch is shown to the client now.", kind: "success" });
+      toast({ title: "Comparison access revoked", body: "Only the latest build is shown to the client now.", kind: "success" });
       router.refresh();
     });
 
   return (
     <Card className="overflow-hidden" data-testid="in-app-site-viewer">
       <CardHeader
-        title="In-app site viewer"
+        title="Live preview"
         description={
-          github.repo
-            ? `Connected to ${github.repo} · ${defaultBranchLabel} selected by default.`
-            : "Connect a GitHub repository (defaults to latest branch) and preview the developed site right here."
+          isClientView
+            ? `Interactive preview of ${projectTitle} — private to your device.`
+            : github.repo
+              ? `Connected to ${github.repo} · ${defaultBranchLabel} selected by default.`
+              : "Connect a GitHub repository (defaults to latest branch) and preview the developed site right here."
         }
         action={
           <div className="flex flex-wrap items-center gap-1.5">
-            {isAdminUser && (
+            {isAdminUser && !isClientView && (
               <AppButton size="sm" variant="secondary" onClick={() => setShowGithubPanel((v) => !v)}>
                 {showGithubPanel ? "Close GitHub" : github.repo ? "GitHub & commits" : "Connect GitHub"}
               </AppButton>
@@ -169,17 +190,30 @@ export function SiteViewer({
                 >
                   Refresh
                 </button>
-                <a
-                  href={activeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-pill border border-line bg-ink-900 px-2.5 py-1 text-[0.75rem] text-forge-300 hover:border-forge-500"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(true);
+                    setFullScreen(true);
+                  }}
+                  data-testid="site-viewer-fullscreen-btn"
+                  className="rounded-pill border border-forge-500/60 bg-forge-500/15 px-3 py-1 text-[0.75rem] font-medium text-bone-50 hover:bg-forge-500/25 cursor-pointer"
                 >
-                  Open tab ↗
-                </a>
+                  Full screen ⛶
+                </button>
               </>
             )}
-            {!activeUrl && settingsHref && !isAdminUser && (
+            {publicLiveUrl && (
+              <a
+                href={publicLiveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-pill border border-line bg-ink-900 px-2.5 py-1 text-[0.75rem] text-forge-300 hover:border-forge-500"
+              >
+                Open live site ↗
+              </a>
+            )}
+            {!activeUrl && settingsHref && !isAdminUser && !isClientView && (
               <AppButton size="sm" variant="secondary" href={settingsHref}>
                 Set preview URL
               </AppButton>
@@ -314,13 +348,17 @@ export function SiteViewer({
         </div>
       )}
 
-      {/* Version / Comparison Bar (Latest branch default + admin-shared older commits) */}
+      {/* Version / Comparison Bar (Latest build default + admin-shared earlier versions) */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-ink-900/70 px-4 py-2.5 text-[0.75rem]">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="good" dot>
-            {selectedShared ? `Comparing ${selectedShared.commitSha.slice(0, 7)}` : defaultBranchLabel}
+            {selectedShared
+              ? isClientView
+                ? "Comparing earlier version"
+                : `Comparing ${selectedShared.commitSha.slice(0, 7)}`
+              : defaultBranchLabel}
           </Badge>
-          {github.latestCommit && !selectedShared && (
+          {!isClientView && github.latestCommit && !selectedShared && (
             <span className="hidden font-mono text-bone-400 sm:inline">
               {github.latestCommit.shortSha} · {github.latestCommit.message}
             </span>
@@ -338,7 +376,9 @@ export function SiteViewer({
               <option value="latest">{defaultBranchLabel} (Default)</option>
               {sharedCommits.map((sc) => (
                 <option key={sc.id} value={sc.id}>
-                  Shared commit {sc.commitSha.slice(0, 7)} — {sc.commitMessage}
+                  {isClientView
+                    ? `Earlier version — ${sc.commitMessage}`
+                    : `Shared commit ${sc.commitSha.slice(0, 7)} — ${sc.commitMessage}`}
                 </option>
               ))}
             </select>
@@ -363,7 +403,7 @@ export function SiteViewer({
               href={`/portal/requests/new?project=${projectId}`}
               className="text-forge-300 hover:underline"
             >
-              Request older commit comparison →
+              Request earlier version comparison →
             </Link>
           )}
           {activeUrl && (
@@ -372,7 +412,7 @@ export function SiteViewer({
               onClick={() => setOpen((v) => !v)}
               className="shrink-0 text-bone-400 hover:text-bone-50 cursor-pointer"
             >
-              {open ? "Collapse" : "Launch viewer"}
+              {open ? "Collapse" : "Show preview"}
             </button>
           )}
         </div>
@@ -386,7 +426,7 @@ export function SiteViewer({
                 <div className="overflow-hidden rounded-lg border border-line bg-white">
                   <div className="flex items-center justify-between bg-ink-900 px-3 py-1.5 text-[0.6875rem] text-bone-200">
                     <span className="font-semibold text-[#9fe0bb]">{defaultBranchLabel}</span>
-                    <span className="truncate font-mono text-bone-400">{previewUrl}</span>
+                    {!isClientView && <span className="truncate font-mono text-bone-400">{previewUrl}</span>}
                   </div>
                   <iframe
                     key={`latest-${previewUrl}-${nonce}`}
@@ -399,13 +439,15 @@ export function SiteViewer({
                 </div>
                 <div className="overflow-hidden rounded-lg border border-forge-500/40 bg-white">
                   <div className="flex items-center justify-between bg-ink-900 px-3 py-1.5 text-[0.6875rem] text-bone-200">
-                    <span className="font-semibold text-[#ffb08a]">Shared commit {selectedShared.commitSha.slice(0, 7)}</span>
-                    <span className="truncate font-mono text-bone-400">{selectedShared.previewUrl}</span>
+                    <span className="font-semibold text-[#ffb08a]">
+                      {isClientView ? "Earlier version" : `Shared commit ${selectedShared.commitSha.slice(0, 7)}`}
+                    </span>
+                    {!isClientView && <span className="truncate font-mono text-bone-400">{selectedShared.previewUrl}</span>}
                   </div>
                   <iframe
                     key={`shared-${selectedShared.id}-${nonce}`}
                     src={selectedShared.previewUrl}
-                    title={`${projectTitle} shared commit ${selectedShared.commitSha.slice(0, 7)}`}
+                    title={`${projectTitle} comparison build`}
                     className="h-[480px] w-full border-0 bg-white"
                     sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                     referrerPolicy="no-referrer"
@@ -418,7 +460,7 @@ export function SiteViewer({
                   <iframe
                     key={`${activeUrl}-${nonce}`}
                     src={activeUrl}
-                    title={`${projectTitle} virtual preview`}
+                    title={`${projectTitle} live preview`}
                     className="h-[520px] w-full border-0 bg-white"
                     sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                     referrerPolicy="no-referrer"
@@ -428,12 +470,93 @@ export function SiteViewer({
             )
           )}
           <p className="mt-2.5 text-[0.6875rem] text-bone-500">
-            Defaulting to <strong className="text-bone-300">{defaultBranchLabel}</strong>. Older commits remain private unless explicitly shared by an admin for comparison.
+            {isClientView
+              ? "Running privately on your device — use Full screen for a native app experience. Earlier versions can be shared on request."
+              : `Defaulting to ${defaultBranchLabel}. Older commits remain private unless explicitly shared by an admin for comparison.`}
           </p>
         </div>
       ) : (
         <div className="px-5 py-4 text-[0.8125rem] text-bone-400">
-          No preview URL configured yet. {isAdminUser ? "Click “Connect GitHub” above to link a repository and preview URL." : "An admin will connect the preview shortly."}
+          {isClientView
+            ? "Your interactive live preview is being prepared and will appear here shortly."
+            : isAdminUser
+              ? "No preview URL configured yet. Click “Connect GitHub” above to link a repository and preview URL."
+              : "No preview URL configured yet. An admin will connect the preview shortly."}
+        </div>
+      )}
+
+      {/* Native Full-Screen Preview Overlay (private, local to this device) */}
+      {fullScreen && activeUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${projectTitle} full-screen live preview`}
+          data-testid="site-viewer-fullscreen-overlay"
+          className="fixed inset-0 z-[100] flex flex-col bg-ink-950"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-ink-900 px-4 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="font-display text-[0.9375rem] font-semibold text-bone-50">{projectTitle}</span>
+              <Badge tone="good" dot>
+                {selectedShared ? (isClientView ? "Earlier version" : selectedShared.commitSha.slice(0, 7)) : defaultBranchLabel}
+              </Badge>
+              <span className="hidden text-[0.6875rem] text-bone-400 md:inline">Private device preview</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["desktop", "tablet", "phone"] as const).map((vp) => (
+                <button
+                  key={vp}
+                  type="button"
+                  onClick={() => setViewport(vp)}
+                  className={cn(
+                    "rounded-pill border px-2.5 py-1 text-[0.75rem] capitalize transition-colors cursor-pointer",
+                    viewport === vp
+                      ? "border-forge-500 bg-forge-500/15 text-bone-50"
+                      : "border-line text-bone-400 hover:text-bone-50",
+                  )}
+                >
+                  {vp}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setNonce((n) => n + 1)}
+                className="rounded-pill border border-line px-2.5 py-1 text-[0.75rem] text-bone-300 hover:border-bone-50 hover:text-bone-50 cursor-pointer"
+              >
+                Refresh
+              </button>
+              {publicLiveUrl && (
+                <a
+                  href={publicLiveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-pill border border-line bg-ink-950 px-2.5 py-1 text-[0.75rem] text-forge-300 hover:border-forge-500"
+                >
+                  Open live site ↗
+                </a>
+              )}
+              <AppButton size="sm" variant="secondary" onClick={() => setFullScreen(false)}>
+                Exit full screen
+              </AppButton>
+            </div>
+          </div>
+          <div className="flex flex-1 justify-center overflow-hidden bg-ink-950 p-0 sm:p-2">
+            <div
+              className={cn(
+                "h-full overflow-hidden bg-white transition-all duration-200",
+                viewport === "desktop" ? "w-full" : cn(WIDTHS[viewport], "sm:rounded-lg sm:border sm:border-line sm:shadow-2"),
+              )}
+            >
+              <iframe
+                key={`fs-${activeUrl}-${nonce}`}
+                src={activeUrl}
+                title={`${projectTitle} full-screen live preview`}
+                className="h-full w-full border-0 bg-white"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+          </div>
         </div>
       )}
     </Card>

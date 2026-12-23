@@ -25,10 +25,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: "Invalid date format (expected YYYY-MM-DD)." }, { status: 400 });
     }
 
+    const staff = isStaff(user);
     const repo = project.githubRepo;
     const branch = project.githubDefaultBranch || "main";
     if (!repo) {
-      return NextResponse.json({ date, repo: null, branch, commits: [], note: "Connect a GitHub repository in the In-App Viewer to fetch daily commits." });
+      return NextResponse.json({
+        date,
+        repo: null,
+        branch: staff ? branch : "",
+        commits: [],
+        note: staff
+          ? "Connect a GitHub repository in the Live Preview to fetch daily commits."
+          : "No build updates recorded on this day.",
+      });
     }
 
     const headers: Record<string, string> = {
@@ -50,10 +59,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       if (!res.ok) {
         return NextResponse.json({
           date,
-          repo,
-          branch,
+          repo: staff ? repo : null,
+          branch: staff ? branch : "",
           commits: [],
-          note: res.status === 404 ? "Repository is private or branch not found." : `GitHub API returned HTTP ${res.status}.`,
+          note: staff
+            ? (res.status === 404 ? "Repository is private or branch not found." : `GitHub API returned HTTP ${res.status}.`)
+            : "No build updates recorded on this day.",
         });
       }
       const raw = (await res.json()) as Array<{
@@ -61,11 +72,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         commit?: { message?: string; author?: { name?: string; date?: string } };
       }>;
 
-      const staff = isStaff(user);
       const commits: DayCommit[] = [];
       for (const c of raw.slice(0, 6)) {
         let files: string[] = [];
-        // Staff see changed file paths from the commit detail; clients see plain commit summaries only.
+        // Staff see changed file paths from the commit detail; clients see plain update summaries only.
         if (staff) {
           try {
             const detailRes = await fetch(`https://api.github.com/repos/${repo}/commits/${c.sha}`, {
@@ -82,8 +92,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           }
         }
         commits.push({
-          sha: c.sha,
-          shortSha: c.sha.slice(0, 7),
+          sha: staff ? c.sha : `upd-${commits.length + 1}`,
+          shortSha: staff ? c.sha.slice(0, 7) : "",
           message: (c.commit?.message ?? "Update").split("\n")[0].slice(0, 140),
           author: staff ? (c.commit?.author?.name ?? "Team") : "Pixel Forge team",
           date: c.commit?.author?.date ?? since,
@@ -91,7 +101,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         });
       }
 
-      return NextResponse.json({ date, repo, branch, commits, note: null }, { headers: { "Cache-Control": "private, no-store" } });
+      return NextResponse.json(
+        { date, repo: staff ? repo : null, branch: staff ? branch : "", commits, note: null },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     } finally {
       clearTimeout(timer);
     }

@@ -26,9 +26,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               projectId={project.id}
               projectTitle={project.title}
               area="portal"
-              githubRepo={project.githubRepo ?? null}
-              defaultBranch={project.githubDefaultBranch ?? null}
+              githubRepo={null}
+              defaultBranch={null}
               previewUrl={project.previewUrl ?? null}
+              publicLiveUrl={project.publicLiveUrl ?? null}
               milestones={milestones}
               changelogs={changelogs}
               mediaFiles={files.map((f) => ({ id: f.id, name: f.name, mimeType: f.mime, createdAt: f.createdAt }))}

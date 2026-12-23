@@ -51,6 +51,7 @@ export function InteractiveTimeline({
   githubRepo,
   defaultBranch,
   previewUrl,
+  publicLiveUrl,
   milestones,
   changelogs,
   mediaFiles,
@@ -62,11 +63,13 @@ export function InteractiveTimeline({
   githubRepo: string | null;
   defaultBranch: string | null;
   previewUrl: string | null;
+  publicLiveUrl?: string | null;
   milestones: MilestoneItem[];
   changelogs: DecryptedChangelog[];
   mediaFiles: TimelineMediaFile[];
   sharedCommits: SharedCommitItem[];
 }) {
+  const isClientView = area === "portal";
   // Collect all interesting days (descending) from milestones, changelogs, media, shared commits, plus today
   const days = useMemo(() => {
     const set = new Set<string>();
@@ -96,9 +99,24 @@ export function InteractiveTimeline({
   const [loadingRepo, setLoadingRepo] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; name: string } | null>(null);
   const [showLiveFrame, setShowLiveFrame] = useState(false);
+  const [fullScreenPreview, setFullScreenPreview] = useState(false);
   const [frameDevice, setFrameDevice] = useState<"desktop" | "phone">("desktop");
 
-  // Fetch that day's commits from the connected repository whenever selectedDay changes
+  useEffect(() => {
+    if (!fullScreenPreview) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullScreenPreview(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fullScreenPreview]);
+
+  // Fetch that day's updates whenever selectedDay changes
   useEffect(() => {
     let cancelled = false;
     async function loadDay() {
@@ -131,11 +149,13 @@ export function InteractiveTimeline({
   return (
     <Card className="mt-6" data-testid="interactive-timeline">
       <CardHeader
-        title="Interactive daily change explorer"
+        title="Interactive daily progress"
         description={
-          githubRepo
-            ? `Pick any day to inspect commits from ${githubRepo} (${defaultBranch ?? "main"}), screenshots, clips, and rendered views.`
-            : "Pick any day to view milestones, screenshots, clips, and rendered site views. Connect a GitHub repo on Overview to pull daily commits."
+          isClientView
+            ? "Pick any day to view milestones, build updates, screenshots, clips, and a live full-screen preview."
+            : githubRepo
+              ? `Pick any day to inspect commits from ${githubRepo} (${defaultBranch ?? "main"}), screenshots, clips, and rendered views.`
+              : "Pick any day to view milestones, screenshots, clips, and rendered site views. Connect a GitHub repo on Overview to pull daily commits."
         }
         action={
           <div className="flex items-center gap-2">
@@ -185,32 +205,34 @@ export function InteractiveTimeline({
           })}
         </div>
 
-        {/* Repository Commits from Selected Day */}
+        {/* Daily Build / Repository Updates */}
         <section className="rounded-md border border-line bg-ink-900/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[0.8125rem] font-semibold text-bone-50">
-              Repository activity on {fmtDate(new Date(selectedDay + "T12:00:00Z"))}
+              {isClientView ? "Build updates" : "Repository activity"} on {fmtDate(new Date(selectedDay + "T12:00:00Z"))}
             </h3>
-            {repoData?.repo && (
+            {!isClientView && repoData?.repo && (
               <span className="font-mono text-[0.6875rem] text-bone-400">
                 {repoData.repo} · {repoData.branch}
               </span>
             )}
           </div>
           {loadingRepo ? (
-            <p className="mt-2 text-[0.75rem] text-bone-400">Fetching commits for {selectedDay}…</p>
+            <p className="mt-2 text-[0.75rem] text-bone-400">
+              {isClientView ? `Loading updates for ${selectedDay}…` : `Fetching commits for ${selectedDay}…`}
+            </p>
           ) : repoData?.commits.length ? (
             <ul className="mt-3 divide-y divide-line-faint">
               {repoData.commits.map((c) => (
                 <li key={c.sha} className="py-2.5 text-[0.8125rem] first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-bone-50">
-                      <span className="mr-2 font-mono text-forge-300">{c.shortSha}</span>
+                      {!isClientView && c.shortSha && <span className="mr-2 font-mono text-forge-300">{c.shortSha}</span>}
                       {c.message}
                     </span>
                     <span className="num text-[0.6875rem] text-bone-400">{c.author}</span>
                   </div>
-                  {c.files.length > 0 && (
+                  {!isClientView && c.files.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {c.files.map((f) => (
                         <span key={f} className="rounded bg-ink-950 px-1.5 py-0.5 font-mono text-[0.6875rem] text-bone-400">
@@ -224,7 +246,7 @@ export function InteractiveTimeline({
             </ul>
           ) : (
             <p className="mt-2 text-[0.75rem] text-bone-400">
-              {repoData?.note ?? `No commits recorded on ${selectedDay}.`}
+              {repoData?.note ?? (isClientView ? `No build updates recorded on ${selectedDay}.` : `No commits recorded on ${selectedDay}.`)}
             </p>
           )}
         </section>
@@ -235,9 +257,15 @@ export function InteractiveTimeline({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-[0.8125rem] font-semibold text-bone-50">
-                  {dayShared ? `Rendered build from ${dayShared.commitSha.slice(0, 7)}` : "Rendered live view"}
+                  {dayShared
+                    ? isClientView
+                      ? "Earlier build snapshot"
+                      : `Rendered build from ${dayShared.commitSha.slice(0, 7)}`
+                    : "Live preview"}
                 </h3>
-                <p className="font-mono text-[0.6875rem] text-bone-400">{activePreviewUrl}</p>
+                {!isClientView && (
+                  <p className="font-mono text-[0.6875rem] text-bone-400">{activePreviewUrl}</p>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 {showLiveFrame && (
@@ -258,11 +286,16 @@ export function InteractiveTimeline({
                   </>
                 )}
                 <AppButton size="sm" variant="secondary" onClick={() => setShowLiveFrame((v) => !v)}>
-                  {showLiveFrame ? "Hide view" : "Render view"}
+                  {showLiveFrame ? "Hide preview" : "Show preview"}
                 </AppButton>
-                <a href={activePreviewUrl} target="_blank" rel="noopener noreferrer" className="text-[0.75rem] text-forge-300 hover:underline">
-                  Open ↗
-                </a>
+                <AppButton size="sm" onClick={() => setFullScreenPreview(true)}>
+                  Full screen ⛶
+                </AppButton>
+                {publicLiveUrl && (
+                  <a href={publicLiveUrl} target="_blank" rel="noopener noreferrer" className="text-[0.75rem] text-forge-300 hover:underline">
+                    Open live site ↗
+                  </a>
+                )}
               </div>
             </div>
             {showLiveFrame && (
@@ -279,6 +312,51 @@ export function InteractiveTimeline({
               </div>
             )}
           </section>
+        )}
+
+        {fullScreenPreview && activePreviewUrl && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${projectTitle} full-screen preview`}
+            className="fixed inset-0 z-[100] flex flex-col bg-ink-950"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-ink-900 px-4 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="font-display text-[0.9375rem] font-semibold text-bone-50">{projectTitle}</span>
+                <Badge tone="good" dot>{dayShared ? "Earlier build" : "Latest build"}</Badge>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(["desktop", "phone"] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setFrameDevice(d)}
+                    className={cn(
+                      "rounded-pill border px-2.5 py-1 text-[0.75rem] capitalize cursor-pointer",
+                      frameDevice === d ? "border-forge-500 bg-forge-500/15 text-bone-50" : "border-line text-bone-400 hover:text-bone-50",
+                    )}
+                  >
+                    {d}
+                  </button>
+                ))}
+                <AppButton size="sm" variant="secondary" onClick={() => setFullScreenPreview(false)}>
+                  Exit full screen
+                </AppButton>
+              </div>
+            </div>
+            <div className="flex flex-1 justify-center overflow-hidden bg-ink-950 p-0 sm:p-2">
+              <div className={cn("h-full overflow-hidden bg-white transition-all", frameDevice === "phone" ? "w-full max-w-[390px] sm:rounded-lg sm:border sm:border-line" : "w-full")}>
+                <iframe
+                  src={activePreviewUrl}
+                  title={`${projectTitle} full-screen timeline preview`}
+                  className="h-full w-full border-0 bg-white"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Screenshots & Video Clips */}

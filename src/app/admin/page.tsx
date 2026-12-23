@@ -124,7 +124,15 @@ export default async function AdminHome() {
                   <li key={p.id} className="min-w-0">
                     <Link href={`/admin/projects/${p.id}`} className="block h-full rounded-lg border border-line bg-ink-850/70 p-4 transition-colors hover:border-line-strong">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2"><ProjectMark theme={p.pixelTheme} size={18} /><span className="truncate text-[0.875rem] font-medium text-bone-50">{p.title}</span></div>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {p.logoDataUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={p.logoDataUrl} alt={`${p.title} logo`} className="h-6 w-6 shrink-0 rounded-full border border-line bg-ink-950 object-contain p-0.5" />
+                          ) : (
+                            <ProjectMark theme={p.pixelTheme} size={18} />
+                          )}
+                          <span className="truncate text-[0.875rem] font-medium text-bone-50">{p.title}</span>
+                        </div>
                         <Badge tone={p.health === "on_track" ? "good" : p.health === "at_risk" ? "warn" : "bad"} dot>{humanise(p.health)}</Badge>
                       </div>
                       <p className="num mt-1 text-[0.6875rem] text-bone-400">{p.code} · {p.organisationName}</p>

@@ -31,6 +31,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               githubRepo={project.githubRepo ?? null}
               defaultBranch={project.githubDefaultBranch ?? null}
               previewUrl={project.previewUrl ?? null}
+              publicLiveUrl={project.publicLiveUrl ?? null}
               milestones={milestones}
               changelogs={changelogs}
               mediaFiles={files.map((f) => ({ id: f.id, name: f.name, mimeType: f.mime, createdAt: f.createdAt }))}

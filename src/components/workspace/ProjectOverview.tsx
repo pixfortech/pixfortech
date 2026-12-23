@@ -30,7 +30,9 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
     listFiles(user, { projectId: project.id }),
     listProjectChangelogs(user, project.id),
     listSharedCommits(user, project.id),
-    fetchGithubViewerSnapshot(project.githubRepo ?? null, project.githubDefaultBranch ?? null, adminUser),
+    area === "admin"
+      ? fetchGithubViewerSnapshot(project.githubRepo ?? null, project.githubDefaultBranch ?? null, adminUser)
+      : Promise.resolve({ repo: null, defaultBranch: null, latestCommit: null, olderCommits: [], fetchError: null }),
   ]);
   const activity = await listActivity(user, { projectIds: [project.id], limit: 8 });
   const openTasks = tasks.filter((t) => t.status !== "done");
@@ -40,7 +42,14 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
-        {project.summary && <Card className="p-5"><p className="text-[0.9375rem] leading-relaxed text-bone-200">{project.summary}</p></Card>}
+        {project.summary && (
+          <Card data-testid="project-brand-overview">
+            <CardHeader title={`About ${project.title}`} />
+            <div className="px-5 pb-5">
+              <p className="whitespace-pre-line text-[0.9375rem] leading-relaxed text-bone-200">{project.summary}</p>
+            </div>
+          </Card>
+        )}
 
         {project.requirements && (
           <Card data-testid="project-requirements">
@@ -55,11 +64,12 @@ export async function ProjectOverview({ user, project, area }: { user: SessionUs
           projectId={project.id}
           projectTitle={project.title}
           previewUrl={project.previewUrl ?? null}
+          publicLiveUrl={project.publicLiveUrl ?? null}
           github={githubSnap}
           sharedCommits={sharedCommits}
-          isAdminUser={adminUser}
+          isAdminUser={adminUser && area === "admin"}
           area={area}
-          settingsHref={canManage ? `/admin/projects/${project.id}/settings` : undefined}
+          settingsHref={canManage && area === "admin" ? `/admin/projects/${project.id}/settings` : undefined}
         />
 
         <ProjectChangelog
