@@ -6,6 +6,7 @@ import { CtaBand } from "@/components/ui/CtaBand";
 import { pageMetadata } from "@/lib/seo";
 import { listPublicProfilesWithStats } from "@/server/services/profile";
 import { PixelRating } from "@/components/profile/PixelRating";
+import { PixelPortrait } from "@/components/profile/PixelPortrait";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +26,9 @@ export default async function PeoplePage() {
               <li key={p.id}>
                 <Link href={`/people/${p.slug}`} className="group flex flex-col gap-3 rounded-lg border border-line bg-ink-850/60 p-5 transition-colors hover:border-forge-500">
                   <div className="flex items-center gap-4">
-                    <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-ink-900 font-display text-[1.125rem] font-semibold text-forge-400">
-                      {p.hasAvatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`/api/avatar/${p.id}?v=${p.avatarVersion}`} alt="" width={56} height={56} className="h-full w-full object-cover" />
+                    <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-ink-900 font-display text-[1.125rem] font-semibold text-forge-400">
+                      {p.avatarUrl ? (
+                        <PixelPortrait src={p.avatarUrl} alt={p.name} size="sm" showHint={false} />
                       ) : p.name.split(" ").map((s) => s[0]).filter(Boolean).slice(0, 2).join("")}
                     </span>
                     <span className="min-w-0">

@@ -12,6 +12,7 @@ import { getProfilePreview, getPublicProfile, getStaffDossier, resolveSlugRedire
 import { getSessionUser } from "@/server/auth/session";
 import { validateSlug } from "@/lib/profile/identity";
 import { PixelRating, PixelReviewForm } from "@/components/profile/PixelRating";
+import { PixelPortrait } from "@/components/profile/PixelPortrait";
 import { Badge, Progress, fmtDate, humanise, statusTone } from "@/components/app/primitives";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +40,8 @@ export async function generateMetadata({ params, searchParams }: Params): Promis
   const title = `${profile.name}${profile.title ? ` · ${profile.title}` : ""} | ${site.shortName}`;
   const description = profile.bio?.split("\n")[0].slice(0, 160) || `${profile.name} is part of the ${site.name} team.`;
   const meta = pageMetadata({ title, description, path: `/people/${profile.slug}`, type: "website" });
-  if (profile.hasAvatar) {
-    const image = absoluteUrl(`/api/avatar/${profile.id}?v=${profile.avatarVersion}`);
+  if (profile.avatarUrl) {
+    const image = absoluteUrl(profile.avatarUrl);
     meta.openGraph = { ...meta.openGraph, images: [{ url: image, alt: profile.name }] };
     meta.twitter = { ...meta.twitter, images: [image] };
   }
@@ -62,7 +63,7 @@ export default async function PersonPage({ params, searchParams }: Params) {
   ]);
 
   const previewBanner = preview ? <div className="border-b border-[#f0b35a]/40 bg-[#f0b35a]/10 px-4 py-2 text-center text-[0.8125rem] text-[#f5c98a]">Preview. This page is not published; only you can see it.</div> : null;
-  const avatar = profile.hasAvatar ? `/api/avatar/${profile.id}?v=${profile.avatarVersion}` : null;
+  const avatar = profile.avatarUrl;
   const links = [
     profile.websiteUrl && { label: "Website", href: profile.websiteUrl },
     profile.linkedinUrl && { label: "LinkedIn", href: profile.linkedinUrl },
@@ -92,14 +93,13 @@ export default async function PersonPage({ params, searchParams }: Params) {
           <Rise><Eyebrow className="mb-6">People · {site.shortName}</Eyebrow></Rise>
           <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
             <Rise delay={0.1} className="lg:col-span-3">
-              <div className="relative aspect-square w-40 overflow-hidden rounded-md border border-line bg-ink-850 sm:w-48" aria-hidden={!avatar}>
+              <div className="relative aspect-square w-44 overflow-hidden rounded-lg border border-line bg-ink-850 shadow-2 sm:w-52" aria-hidden={!avatar}>
                 {avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatar} alt={`Portrait of ${profile.name}`} className="h-full w-full object-cover" width={192} height={192} />
+                  <PixelPortrait src={avatar} alt={`Portrait of ${profile.name}`} size="lg" />
                 ) : (
                   <span className="grid h-full w-full place-items-center font-display text-[3rem] font-semibold text-forge-400">{profile.name.split(" ").map((p) => p[0]).filter(Boolean).slice(0, 2).join("")}</span>
                 )}
-                <span className="absolute right-2 bottom-2 h-2 w-2 bg-forge-500" aria-hidden="true" />
+                <span className="pointer-events-none absolute right-2 bottom-2 z-10 h-2 w-2 bg-forge-500" aria-hidden="true" />
               </div>
             </Rise>
             <div className="min-w-0 lg:col-span-9">

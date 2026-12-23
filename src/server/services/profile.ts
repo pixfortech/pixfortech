@@ -176,15 +176,17 @@ export async function ensureIdentityDefaults(userId: string) {
 
 export type PublicProfile = {
   id: string; slug: string; name: string; title: string | null; bio: string | null; linkedinUrl: string | null; githubUrl: string | null; websiteUrl: string | null;
-  hasAvatar: boolean; avatarVersion: number; since: Date;
+  hasAvatar: boolean; avatarUrl: string | null; avatarVersion: number; since: Date;
 };
 
 const publicColumns = {
   id: schema.users.id, slug: schema.users.publicSlug, name: schema.users.name, displayName: schema.users.displayName, title: schema.users.title, bio: schema.users.bio,
-  linkedinUrl: schema.users.linkedinUrl, githubUrl: schema.users.githubUrl, websiteUrl: schema.users.websiteUrl, avatarKey: schema.users.avatarKey, updatedAt: schema.users.updatedAt, createdAt: schema.users.createdAt,
+  linkedinUrl: schema.users.linkedinUrl, githubUrl: schema.users.githubUrl, websiteUrl: schema.users.websiteUrl, avatarKey: schema.users.avatarKey, image: schema.users.image, updatedAt: schema.users.updatedAt, createdAt: schema.users.createdAt,
 };
-function toPublic(r: { id: string; slug: string | null; name: string; displayName: string | null; title: string | null; bio: string | null; linkedinUrl: string | null; githubUrl: string | null; websiteUrl: string | null; avatarKey: string | null; updatedAt: Date; createdAt: Date }): PublicProfile {
-  return { id: r.id, slug: r.slug!, name: r.displayName?.trim() || r.name, title: r.title, bio: r.bio, linkedinUrl: r.linkedinUrl, githubUrl: r.githubUrl, websiteUrl: r.websiteUrl, hasAvatar: Boolean(r.avatarKey), avatarVersion: r.updatedAt.getTime(), since: r.createdAt };
+function toPublic(r: { id: string; slug: string | null; name: string; displayName: string | null; title: string | null; bio: string | null; linkedinUrl: string | null; githubUrl: string | null; websiteUrl: string | null; avatarKey: string | null; image: string | null; updatedAt: Date; createdAt: Date }): PublicProfile {
+  const avatarVersion = r.updatedAt.getTime();
+  const avatarUrl = r.avatarKey ? `/api/avatar/${r.id}?v=${avatarVersion}` : (r.image?.trim() || null);
+  return { id: r.id, slug: r.slug!, name: r.displayName?.trim() || r.name, title: r.title, bio: r.bio, linkedinUrl: r.linkedinUrl, githubUrl: r.githubUrl, websiteUrl: r.websiteUrl, hasAvatar: Boolean(avatarUrl), avatarUrl, avatarVersion, since: r.createdAt };
 }
 
 /** Only published, enabled staff accounts are visible. Everyone else answers "not found" — never "private". */
